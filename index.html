@@ -10,6 +10,7 @@
   <meta name="theme-color" content="#1b1250">
 
   
+  
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#070a12" />
@@ -317,11 +318,12 @@
         <span><span class="block text-xs font-black text-amber-300">🎰 릴 소환 모드</span><span class="block text-[10px] text-slate-400 font-bold">3×3 릴을 돌려 소환합니다 · 고정 후 재돌림 · 10라운드마다 릴 유물 선택</span></span>
       </label>
 
-      <!-- 2.5D view -->
-      <label class="flex items-center gap-3 bg-slate-900/90 border border-sky-500/40 rounded-2xl p-3 cursor-pointer">
-        <input type="checkbox" id="view25Toggle" class="w-5 h-5 accent-sky-400">
-        <span><span class="block text-xs font-black text-sky-300">🏔️ 2.5D 화면</span><span class="block text-[10px] text-slate-400 font-bold">원근감 있는 입체 화면 · 끄면 기존 평면 화면 (다음 판부터 적용)</span></span>
-      </label>
+      <!-- View mode -->
+      <div class="bg-slate-900/90 border border-sky-500/40 rounded-2xl p-3">
+        <div class="text-xs font-black text-sky-300 mb-1.5">🏔️ 화면 방식 <span class="text-[10px] text-slate-400 font-bold">(다음 판부터 적용)</span></div>
+        <div id="viewGrid" class="grid grid-cols-3 gap-1.5"></div>
+        <div class="text-[10px] text-slate-400 font-bold mt-1.5">3D: 빈 곳을 드래그해 회전·기울기, 더블탭=시점 초기화</div>
+      </div>
 
       <!-- Sub-Modes & Title/Rune -->
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1090,7 +1092,8 @@
       mode: 'classic',
       diffId: DIFFICULTIES[progression.unlockedDiffIdx]?.id || 'practice',
       subModes: new Set(),
-      view25: (() => { try { return localStorage.getItem('starreel_view25_v1') !== '0'; } catch (e) { return true; } })(),
+      viewMode: (() => { try { const m = localStorage.getItem('starreel_viewmode_v1'); if (m === 'flat' || m === '25' || m === '3d') return m; return localStorage.getItem('starreel_view25_v1') === '0' ? 'flat' : '25'; } catch (e) { return '25'; } })(),
+      view25: true,
       reel: (() => { try { return localStorage.getItem('starreel_reel_v1') !== '0'; } catch (e) { return true; } })(),
       mapId: (() => { try { return localStorage.getItem('starreel_map_v1') || 'square'; } catch (e) { return 'square'; } })(),
       titleId: TITLES[Math.min(TITLES.length - 1, Math.floor(progression.unlockedDiffIdx / 1.7))]?.id || 'rookie',
@@ -1578,7 +1581,7 @@
       }
       bgCtx.restore();
 
-      if (!config.view25) drawComboShrine(bgCtx);
+      if (config.viewMode === 'flat') drawComboShrine(bgCtx);
     }
 
     function drawComboShrine(c) {
@@ -3992,8 +3995,26 @@
     }
 
     // ---- 2.5D 화면: 바닥은 원근 변환, 유닛·몬스터는 세워서 그림 ------------------
-    const V25 = { smin: 0.7, tab: null, key: '', wcv: null, wctx: null };
-    function v25On() { return config.view25 === true; }
+    const V25 = { smin: 0.84, tab: null, key: '', wcv: null, wctx: null };
+    function v25On() { return config.viewMode !== 'flat'; }
+    function is3D() { return config.viewMode === '3d'; }
+    const CAM = { yaw: 0, pitch: 0.95, zoom: 1 }, CAM_D = 900, CAM_K = 0.92;
+    function camReset() { CAM.yaw = 0; CAM.pitch = 0.95; CAM.zoom = 1; }
+    function camP(x, y) {
+      if (!is3D()) return v25P(x, y);
+      const w = arena.w, h = arena.h, dx = x - w / 2, dy = y - h / 2, c = Math.cos(CAM.yaw), sn = Math.sin(CAM.yaw);
+      const rx = dx * c - dy * sn, ry = dx * sn + dy * c;
+      const z = CAM_D - ry * Math.cos(CAM.pitch), k = CAM_D * CAM.zoom * CAM_K / z;
+      return { x: w / 2 + rx * k, y: h / 2 + ry * Math.sin(CAM.pitch) * k, s: k, z };
+    }
+    function camInv(px, py) {
+      const w = arena.w, h = arena.h, sy = py - h / 2, sx = px - w / 2;
+      const f = CAM_D * CAM.zoom * CAM_K, sp = Math.sin(CAM.pitch), cp = Math.cos(CAM.pitch);
+      let den = f * sp + sy * cp; if (den < 20) den = 20;
+      const ry = sy * CAM_D / den, z = CAM_D - ry * cp, rx = sx * z / f;
+      const c = Math.cos(CAM.yaw), sn = Math.sin(CAM.yaw);
+      return { x: w / 2 + rx * c + ry * sn, y: h / 2 - rx * sn + ry * c };
+    }
     function v25S(y) { const t = Math.max(0, Math.min(1, y / arena.h)); return V25.smin + (1 - V25.smin) * t; }
     function v25Y(y) {
       const t = Math.max(0, Math.min(1, y / arena.h)), a = (1 - V25.smin) / 2, b = V25.smin;
@@ -4008,11 +4029,12 @@
     function v25P(x, y) { const s = v25S(y); return { x: arena.w / 2 + (x - arena.w / 2) * s, y: v25Y(y), s }; }
     function screenToWorld(px, py) {
       if (!v25On()) return { x: px, y: py };
+      if (is3D()) return camInv(px, py);
       const y = v25InvY(py), s = v25S(y);
       return { x: arena.w / 2 + (px - arena.w / 2) / s, y };
     }
     function billboard(x, y, fn, k) {
-      const P = v25P(x, y), sc = P.s * (k || 1);
+      const P = camP(x, y), sc = P.s * (k || 1);
       ctx.save(); ctx.translate(P.x, P.y); ctx.scale(sc, sc); ctx.translate(-x, -y);
       fn();
       ctx.restore();
@@ -4028,6 +4050,46 @@
         rows.push([r, r2 - r, ya, Math.max(0.6, yb - ya), (Wd - Wd * s) / 2, Wd * s]);
       }
       V25.tab = rows; V25.key = key;
+    }
+    function drawTri(sx0, sy0, sx1, sy1, sx2, sy2, dx0, dy0, dx1, dy1, dx2, dy2) {
+      const den = sx0 * (sy1 - sy2) + sx1 * (sy2 - sy0) + sx2 * (sy0 - sy1);
+      if (Math.abs(den) < 1e-6) return;
+      const a = (dx0 * (sy1 - sy2) + dx1 * (sy2 - sy0) + dx2 * (sy0 - sy1)) / den;
+      const b = (dy0 * (sy1 - sy2) + dy1 * (sy2 - sy0) + dy2 * (sy0 - sy1)) / den;
+      const c = (dx0 * (sx2 - sx1) + dx1 * (sx0 - sx2) + dx2 * (sx1 - sx0)) / den;
+      const d = (dy0 * (sx2 - sx1) + dy1 * (sx0 - sx2) + dy2 * (sx1 - sx0)) / den;
+      const e = (dx0 * (sx1 * sy2 - sx2 * sy1) + dx1 * (sx2 * sy0 - sx0 * sy2) + dx2 * (sx0 * sy1 - sx1 * sy0)) / den;
+      const f = (dy0 * (sx1 * sy2 - sx2 * sy1) + dy1 * (sx2 * sy0 - sx0 * sy2) + dy2 * (sx0 * sy1 - sx1 * sy0)) / den;
+      const mx = (dx0 + dx1 + dx2) / 3, my = (dy0 + dy1 + dy2) / 3, g = 1.0;
+      const ex = (x, m) => x + Math.sign(x - m) * g;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(ex(dx0, mx), ex(dy0, my)); ctx.lineTo(ex(dx1, mx), ex(dy1, my)); ctx.lineTo(ex(dx2, mx), ex(dy2, my));
+      ctx.closePath(); ctx.clip();
+      ctx.transform(a, b, c, d, e, f);
+      const bx = Math.max(0, Math.min(sx0, sx1, sx2) - 2), by = Math.max(0, Math.min(sy0, sy1, sy2) - 2);
+      const bw = Math.min(V25.wcv.width - bx, Math.max(sx0, sx1, sx2) - bx + 2), bh = Math.min(V25.wcv.height - by, Math.max(sy0, sy1, sy2) - by + 2);
+      if (bw > 0 && bh > 0) ctx.drawImage(V25.wcv, bx, by, bw, bh, bx, by, bw, bh);
+      ctx.restore();
+    }
+    function drawGround3D(dpr) {
+      const w = arena.w, h = arena.h, N = 10, M = 14;
+      const pts = [];
+      for (let j = 0; j <= M; j++) { const row = []; for (let i = 0; i <= N; i++) { const P = camP(i / N * w, j / M * h); row.push([P.x * dpr, P.y * dpr]); } pts.push(row); }
+      // 판의 두께(옆면)
+      const corners = [[0, 0], [w, 0], [w, h], [0, h]].map(([x, y]) => camP(x, y));
+      ctx.fillStyle = '#0f172a';
+      for (let q = 0; q < 4; q++) {
+        const A = corners[q], B = corners[(q + 1) % 4], T = 16 * Math.min(A.s, B.s) * dpr;
+        ctx.beginPath(); ctx.moveTo(A.x * dpr, A.y * dpr); ctx.lineTo(B.x * dpr, B.y * dpr); ctx.lineTo(B.x * dpr, B.y * dpr + T); ctx.lineTo(A.x * dpr, A.y * dpr + T); ctx.closePath(); ctx.fill();
+      }
+      const sw = w / N * dpr, sh = h / M * dpr;
+      for (let j = 0; j < M; j++) for (let i = 0; i < N; i++) {
+        const p00 = pts[j][i], p10 = pts[j][i + 1], p01 = pts[j + 1][i], p11 = pts[j + 1][i + 1];
+        const x0 = i * sw, x1 = (i + 1) * sw, y0 = j * sh, y1 = (j + 1) * sh;
+        drawTri(x0, y0, x1, y0, x0, y1, p00[0], p00[1], p10[0], p10[1], p01[0], p01[1]);
+        drawTri(x1, y0, x1, y1, x0, y1, p10[0], p10[1], p11[0], p11[1], p01[0], p01[1]);
+      }
     }
     function renderArena25() {
       const { w, h, lotteryShrine, comboShrine } = arena;
@@ -4049,10 +4111,12 @@
       bg.addColorStop(0, '#0b1220'); bg.addColorStop(1, '#1e293b');
       ctx.fillStyle = bg; ctx.fillRect(0, 0, Wd, Hd);
       ctx.imageSmoothingEnabled = true;
-      for (const r of V25.tab) ctx.drawImage(V25.wcv, 0, r[2], Wd, r[3], r[4], r[0], r[5], r[1]);
+      if (is3D()) drawGround3D(dpr);
+      else for (const r of V25.tab) ctx.drawImage(V25.wcv, 0, r[2], Wd, r[3], r[4], r[0], r[5], r[1]);
       const fog = ctx.createLinearGradient(0, 0, 0, Hd * 0.3);
       fog.addColorStop(0, 'rgba(11,18,32,0.62)'); fog.addColorStop(1, 'rgba(11,18,32,0)');
       ctx.fillStyle = fog; ctx.fillRect(0, 0, Wd, Hd * 0.3);
+      camUI();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       // 3) 세워진 물체 (뒤쪽부터)
       const list = [];
@@ -4060,13 +4124,34 @@
       for (const en of state.enemies) list.push({ y: en.y, x: en.x, f: () => drawEnemyEntity(en) });
       list.push({ y: lotteryShrine.y, x: lotteryShrine.x, f: drawLotteryShrine });
       list.push({ y: comboShrine.y, x: comboShrine.x, f: () => drawComboShrine(ctx) });
-      list.sort((a, b) => a.y - b.y);
+      for (const it of list) it.sy = camP(it.x, it.y).y;
+      list.sort((a, b) => a.sy - b.sy);
       for (const it of list) billboard(it.x, it.y, it.f);
       for (const ft of state.floatTexts) billboard(ft.x, ft.y, () => drawFloatText(ft));
       drawDungeonBanner(); drawDropperBanner();
       ctx.globalAlpha = 1;
     }
+    let camBox = null;
+    function camUI() {
+      if (!camBox) {
+        camBox = document.createElement('div');
+        camBox.className = 'absolute left-2 bottom-2 z-20 flex gap-1';
+        camBox.style.display = 'none';
+        [['🔍+', () => { CAM.zoom = Math.min(1.7, CAM.zoom * 1.15); }], ['🔍−', () => { CAM.zoom = Math.max(0.6, CAM.zoom / 1.15); }], ['⟲', camReset]].forEach(([t, fn]) => {
+          const b = document.createElement('button');
+          b.textContent = t;
+          b.className = 'w-9 h-9 rounded-full bg-slate-900/80 border border-sky-400/60 text-xs font-black text-sky-200 active:scale-90';
+          b.addEventListener('pointerdown', e => e.stopPropagation());
+          b.addEventListener('click', fn);
+          camBox.appendChild(b);
+        });
+        document.getElementById('arenaContainer').appendChild(camBox);
+      }
+      const want = (state.running && is3D()) ? 'flex' : 'none';
+      if (camBox.style.display !== want) camBox.style.display = want;
+    }
     function renderArena() {
+      if (camBox && !is3D() && camBox.style.display !== 'none') camBox.style.display = 'none';
       if (v25On()) { renderArena25(); return; }
       const { w, h, lotteryShrine } = arena;
       ctx.save();
@@ -4549,9 +4634,26 @@
 
       state.selectedUid = null;
       updateInspector();
+      if (is3D()) {
+        const nowT = performance.now();
+        if (nowT - (state._lastEmptyTap || 0) < 320) camReset();
+        state._lastEmptyTap = nowT;
+        state.camDrag = { x: e.clientX, y: e.clientY, yaw: CAM.yaw, pitch: CAM.pitch };
+        try { canvas.setPointerCapture(e.pointerId); } catch (er) {}
+      }
     });
+    canvas.addEventListener('wheel', (e) => {
+      if (!is3D()) return;
+      e.preventDefault();
+      CAM.zoom = Math.max(0.6, Math.min(1.7, CAM.zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08)));
+    }, { passive: false });
 
     canvas.addEventListener('pointermove', (e) => {
+      if (state.camDrag) {
+        CAM.yaw = state.camDrag.yaw + (e.clientX - state.camDrag.x) * 0.012;
+        CAM.pitch = Math.max(0.5, Math.min(1.45, state.camDrag.pitch + (e.clientY - state.camDrag.y) * 0.006));
+        return;
+      }
       if (!state.draggingUid) return;
       const u = state.units.find(x => x.uid === state.draggingUid);
       if (!u) return;
@@ -4565,7 +4667,7 @@
       u.y = clampUnitY(py);
     });
 
-    const endDrag = () => { state.draggingUid = null; };
+    const endDrag = () => { state.draggingUid = null; state.camDrag = null; };
     canvas.addEventListener('pointerup', endDrag);
     canvas.addEventListener('pointercancel', endDrag);
 
@@ -5102,9 +5204,18 @@
     document.getElementById('heroBtn').addEventListener('click', openHeroWindow);
     renderHeroBadge();
     {
-      const vt = document.getElementById('view25Toggle');
-      vt.checked = config.view25 === true;
-      vt.addEventListener('change', () => { config.view25 = vt.checked; try { localStorage.setItem('starreel_view25_v1', vt.checked ? '1' : '0'); } catch (e) {} });
+      const vg = document.getElementById('viewGrid');
+      const draw = () => {
+        vg.innerHTML = '';
+        [['flat', '⬜ 평면'], ['25', '🏔️ 2.5D'], ['3d', '🧊 3D']].forEach(([id, label]) => {
+          const bt = document.createElement('button');
+          bt.className = `py-1.5 rounded-lg border text-xs font-black ${config.viewMode === id ? 'bg-sky-500 text-slate-950 border-sky-300' : 'bg-slate-950 border-slate-800 text-slate-300'}`;
+          bt.textContent = label;
+          bt.addEventListener('click', () => { config.viewMode = id; try { localStorage.setItem('starreel_viewmode_v1', id); } catch (e) {} camReset(); draw(); });
+          vg.appendChild(bt);
+        });
+      };
+      draw();
     }
     {
       const rt = document.getElementById('reelToggle');
