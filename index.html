@@ -11,6 +11,7 @@
 
   
   
+  
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#070a12" />
@@ -3978,6 +3979,77 @@
       }
       ctx.globalAlpha = 1;
     }
+    // ---- 3D 화면용 공중 연출: 포물선 탄도 / 하늘에서 내리치는 번개 / 솟는 빛기둥 / 튀는 파편 ----
+    function drawProjectiles3D() {
+      for (const pr of state.projectiles) {
+        const A = camP(pr.x, pr.y), B = camP(pr.tx, pr.ty);
+        const dist = Math.hypot(A.x - B.x, A.y - B.y);
+        const lift = Math.min(70, 8 + dist * 0.28), sc = (A.s + B.s) / 2;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(0,0,0,0.28)'; ctx.lineWidth = 2 * sc;
+        ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke();
+        ctx.shadowColor = pr.color || '#fbbf24'; ctx.shadowBlur = pr.isCrit ? 12 : 7;
+        ctx.strokeStyle = pr.isCrit ? '#fef08a' : (pr.color || '#fbbf24');
+        ctx.lineWidth = (pr.kind === 'beam' ? 4 : (pr.isCrit ? 3.2 : 2.1)) * sc;
+        ctx.beginPath();
+        ctx.moveTo(A.x, A.y - 10 * A.s);
+        if (pr.kind === 'lightning') {
+          const n = 4;
+          for (let i = 1; i < n; i++) {
+            const t = i / n;
+            ctx.lineTo(A.x + (B.x - A.x) * t + (Math.random() - 0.5) * 16, A.y - 10 * A.s + (B.y - 6 * B.s - A.y + 10 * A.s) * t - Math.sin(t * Math.PI) * lift * 0.5 + (Math.random() - 0.5) * 12);
+          }
+          ctx.lineTo(B.x, B.y - 6 * B.s);
+        } else {
+          ctx.quadraticCurveTo((A.x + B.x) / 2, (A.y + B.y) / 2 - lift * sc, B.x, B.y - 6 * B.s);
+        }
+        ctx.stroke();
+        ctx.fillStyle = '#fff';
+        ctx.beginPath(); ctx.arc(B.x, B.y - 6 * B.s, (pr.isCrit ? 5 : 3.2) * B.s, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+    }
+    function drawEffectsAir() {
+      for (const ef of state.effects) {
+        const alpha = Math.max(0, ef.life / ef.maxLife);
+        if (ef.kind !== 'pillar' && ef.kind !== 'bolt' && ef.kind !== 'ring' && ef.kind !== 'acid') continue;
+        const P = camP(ef.x, ef.y);
+        ctx.save(); ctx.globalAlpha = alpha;
+        if (ef.kind === 'pillar') {
+          const hh = (70 + 90 * (1 - alpha)) * P.s, ww = Math.max(8, ef.r * 0.55) * P.s;
+          const g = ctx.createLinearGradient(0, P.y, 0, P.y - hh);
+          g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, ef.color || '#f43f5e'); g.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.fillStyle = g; ctx.fillRect(P.x - ww / 2, P.y - hh, ww, hh);
+        } else if (ef.kind === 'bolt') {
+          const top = 150 * P.s;
+          ctx.strokeStyle = '#e0f2fe'; ctx.shadowColor = '#38bdf8'; ctx.shadowBlur = 12; ctx.lineWidth = 3 * P.s;
+          ctx.beginPath(); ctx.moveTo(P.x + (Math.random() - 0.5) * 10, P.y - top);
+          for (let i = 1; i < 6; i++) ctx.lineTo(P.x + (Math.random() - 0.5) * 22 * P.s, P.y - top * (1 - i / 6));
+          ctx.lineTo(P.x, P.y); ctx.stroke();
+        } else if (ef.kind === 'ring') {
+          const rr = ef.r * (1.15 - alpha * 0.35) * P.s, up = (1 - alpha) * 26 * P.s;
+          ctx.strokeStyle = ef.color; ctx.lineWidth = 2 * P.s;
+          ctx.beginPath(); ctx.ellipse(P.x, P.y - up, rr, rr * Math.max(0.3, Math.sin(Math.min(CAM.pitch || 1, 1.4)) * (is3D() ? 1 : 0.7)), 0, 0, Math.PI * 2); ctx.stroke();
+        } else if (ef.kind === 'acid') {
+          ctx.fillStyle = '#86efac';
+          for (let i = 0; i < 4; i++) {
+            const ph = (1 - alpha) + i * 0.25;
+            ctx.beginPath(); ctx.arc(P.x + Math.sin(i * 2.3 + ef.x) * ef.r * 0.5 * P.s, P.y - ((ph % 1) * 34) * P.s, 2.4 * P.s, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+    }
+    function drawSparks3D() {
+      for (const sp of state.sparks) {
+        const P = camP(sp.x, sp.y), pr = 1 - sp.life / sp.max;
+        ctx.globalAlpha = Math.max(0, sp.life / sp.max);
+        ctx.fillStyle = sp.c;
+        const sz = sp.s * P.s;
+        ctx.fillRect(P.x - sz / 2, P.y - Math.sin(Math.min(1, pr) * Math.PI) * 18 * P.s - sz / 2, sz, sz);
+      }
+      ctx.globalAlpha = 1;
+    }
     function drawFloatText(ft) {
       ctx.textAlign = 'center';
         ctx.font = `900 ${ft.size || 11}px Inter, sans-serif`;
@@ -4103,7 +4175,7 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.globalAlpha = 1;
       ctx.drawImage(bgCache, 0, 0, w, h);
-      drawZones(); drawPortals(); drawSelection(); drawEnemyShots(); drawProjectiles(); drawEffects(); drawSparks();
+      drawZones(); drawPortals(); drawSelection(); drawEnemyShots(); drawEffects();
       ctx = main;
       // 2) 원근 변환해서 화면에 붙임
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -4127,6 +4199,7 @@
       for (const it of list) it.sy = camP(it.x, it.y).y;
       list.sort((a, b) => a.sy - b.sy);
       for (const it of list) billboard(it.x, it.y, it.f);
+      drawProjectiles3D(); drawEffectsAir(); drawSparks3D();
       for (const ft of state.floatTexts) billboard(ft.x, ft.y, () => drawFloatText(ft));
       drawDungeonBanner(); drawDropperBanner();
       ctx.globalAlpha = 1;
@@ -4400,6 +4473,32 @@
       }
     }
 
+    // ---- 입체 유닛: 몸통을 여러 겹 쌓아 두께를 주고, 공격/스킬 때 튀어오름 ----------
+    const SPR = { a: null, b: null, ca: null, cb: null };
+    function drawUnitBody3D(u, r, ux, uy) {
+      const S = 96, half = 48, dpr = canvas.width / arena.w;
+      if (!SPR.a) { SPR.a = document.createElement('canvas'); SPR.b = document.createElement('canvas'); }
+      const px = Math.ceil(S * dpr);
+      if (SPR.a.width !== px) { SPR.a.width = SPR.a.height = SPR.b.width = SPR.b.height = px; SPR.ca = SPR.a.getContext('2d'); SPR.cb = SPR.b.getContext('2d'); }
+      const main = ctx, a = SPR.ca, b = SPR.cb;
+      a.setTransform(1, 0, 0, 1, 0, 0); a.clearRect(0, 0, px, px);
+      a.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx = a;
+      ctx.save(); ctx.translate(half, half); ctx.rotate(u.angle);
+      drawDetailedSilhouette(u.spriteKind || 'rifler', r, u);
+      if (u.recoil > 0.45) { ctx.fillStyle = '#fef08a'; ctx.beginPath(); ctx.arc(r + 7, 0, 4.5, 0, Math.PI * 2); ctx.fill(); }
+      ctx.restore();
+      ctx = main;
+      b.setTransform(1, 0, 0, 1, 0, 0); b.clearRect(0, 0, px, px);
+      b.drawImage(SPR.a, 0, 0);
+      b.globalCompositeOperation = 'source-atop'; b.fillStyle = 'rgba(6,10,26,0.62)'; b.fillRect(0, 0, px, px);
+      b.globalCompositeOperation = 'source-over';
+      const EXT = 5, step = 1.25;
+      const hop = (u.skillFlash > 0 ? Math.min(0.45, u.skillFlash) * 30 : 0) + (u.recoil || 0) * 2.5;
+      const x0 = ux - half, y0 = uy - half - hop;
+      for (let i = 0; i < EXT; i++) ctx.drawImage(SPR.b, x0, y0 - i * step, S, S);
+      ctx.drawImage(SPR.a, x0, y0 - EXT * step, S, S);
+    }
     function drawFreeformUnit(u) {
       const r = (u.ultimate || u.slayer) ? (u.elem === 'final' ? 25 : (u.immortal ? 23 : 21)) : (u.tierId === 'hidden' ? 16 : (u.tierId === 'top' ? 14.5 : 13));
       const kick = u.recoil * 3.5;
@@ -4466,6 +4565,8 @@
         ctx.stroke();
       }
 
+      if (v25On()) drawUnitBody3D(u, r, ux, uy);
+      else {
       ctx.save();
       ctx.translate(ux, uy);
       ctx.rotate(u.angle);
@@ -4479,6 +4580,7 @@
         ctx.fill();
       }
       ctx.restore();
+      }
 
       ctx.fillStyle = u.trim;
       ctx.beginPath();
@@ -4559,6 +4661,8 @@
       ctx.beginPath();
       ctx.ellipse(en.x + 3, en.y + 6, r, 5, 0, 0, Math.PI * 2);
       ctx.fill();
+      const lift3 = v25On() ? 5 + Math.abs(Math.sin((en.age || 0) * 9 + (en.wobPh || 0))) * 3 : 0;
+      if (lift3) ctx.translate(0, -lift3);
 
       if (en.isFruit) {
         ctx.fillStyle = en.hitFlash > 0 ? '#ffffff' : en.vis.color;
@@ -4581,6 +4685,11 @@
         ctx.fillRect(en.x + 1.5, en.y - 3, 2.5, 2.5);
       }
 
+      if (lift3) {
+        const g = ctx.createRadialGradient(en.x - r * 0.35, en.y - r * 0.45, 1, en.x, en.y, r * 1.05);
+        g.addColorStop(0, 'rgba(255,255,255,0.6)'); g.addColorStop(0.45, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,0.42)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(en.x, en.y, r, 0, Math.PI * 2); ctx.fill();
+      }
       const hpPct = Math.max(0, en.hp / en.maxHp);
       ctx.fillStyle = '#090d16';
       ctx.fillRect(en.x - 13, en.y - 17, 26, 4);
