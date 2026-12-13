@@ -9,6 +9,7 @@
   <meta name="apple-mobile-web-app-title" content="별빛 릴 디펜스">
   <meta name="theme-color" content="#1b1250">
 
+  
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#070a12" />
@@ -314,6 +315,12 @@
       <label class="flex items-center gap-3 bg-slate-900/90 border border-amber-500/40 rounded-2xl p-3 cursor-pointer">
         <input type="checkbox" id="reelToggle" class="w-5 h-5 accent-amber-400">
         <span><span class="block text-xs font-black text-amber-300">🎰 릴 소환 모드</span><span class="block text-[10px] text-slate-400 font-bold">3×3 릴을 돌려 소환합니다 · 고정 후 재돌림 · 10라운드마다 릴 유물 선택</span></span>
+      </label>
+
+      <!-- 2.5D view -->
+      <label class="flex items-center gap-3 bg-slate-900/90 border border-sky-500/40 rounded-2xl p-3 cursor-pointer">
+        <input type="checkbox" id="view25Toggle" class="w-5 h-5 accent-sky-400">
+        <span><span class="block text-xs font-black text-sky-300">🏔️ 2.5D 화면</span><span class="block text-[10px] text-slate-400 font-bold">원근감 있는 입체 화면 · 끄면 기존 평면 화면 (다음 판부터 적용)</span></span>
       </label>
 
       <!-- Sub-Modes & Title/Rune -->
@@ -1083,7 +1090,8 @@
       mode: 'classic',
       diffId: DIFFICULTIES[progression.unlockedDiffIdx]?.id || 'practice',
       subModes: new Set(),
-      reel: (() => { try { const v = localStorage.getItem('starreel_reel_v1'); return v === null ? true : v === '1'; } catch (e) { return false; } })(),
+      view25: (() => { try { return localStorage.getItem('starreel_view25_v1') !== '0'; } catch (e) { return true; } })(),
+      reel: (() => { try { return localStorage.getItem('starreel_reel_v1') !== '0'; } catch (e) { return true; } })(),
       mapId: (() => { try { return localStorage.getItem('starreel_map_v1') || 'square'; } catch (e) { return 'square'; } })(),
       titleId: TITLES[Math.min(TITLES.length - 1, Math.floor(progression.unlockedDiffIdx / 1.7))]?.id || 'rookie',
       runeId: DIFFICULTIES[progression.unlockedDiffIdx]?.runeId || 'master_low'
@@ -1178,7 +1186,7 @@
      */
     const arenaContainer = document.getElementById('arenaContainer');
     const canvas = document.getElementById('battleCanvas');
-    const ctx = canvas.getContext('2d', { alpha: false });
+    let ctx = canvas.getContext('2d', { alpha: false });
 
     const bgCache = document.createElement('canvas');
     const bgCtx = bgCache.getContext('2d', { alpha: false });
@@ -1241,7 +1249,7 @@
     }
     function zoneSpeedMul(en) {
       const zs = state.zones;
-      if (!zs || !zs.length) return 1;
+      if (!zs || !zs.length || en.br) return 1;
       const wps = arena.waypoints, n = wps.length;
       const a = wps[en.wpIdx], b = wps[(en.wpIdx + 1) % n];
       const d = arena.cum[en.wpIdx] + en.segT * Math.hypot(b.x - a.x, b.y - a.y);
@@ -1265,9 +1273,18 @@
       ladder:  { name: '사다리',  icon: '🪜', poly: [[0,0],[0,1],[.27,1],[.27,.24],[.54,.24],[.54,1],[.81,1],[.81,.24],[1,.24],[1,0]], round: 0.8 },
       maze:    { name: '미로',    icon: '🧩', poly: [[0,0],[1,0],[1,.25],[.17,.25],[.17,.5],[1,.5],[1,.75],[.17,.75],[.17,1],[0,1]], round: 0.8 },
       radial:  { name: '방사',    icon: '✴️', gen: 'star' },
-      pyramid: { name: '피라미드',icon: '🔺', poly: [[.37,0],[.63,0],[.63,.28],[.82,.28],[.82,.56],[1,.56],[1,1],[0,1],[0,.56],[.18,.56],[.18,.28],[.37,.28]], round: 0.8 }
+      pyramid: { name: '피라미드',icon: '🔺', poly: [[.37,0],[.63,0],[.63,.28],[.82,.28],[.82,.56],[1,.56],[1,1],[0,1],[0,.56],[.18,.56],[.18,.28],[.37,.28]], round: 0.8 },
+      // ---- 신규 맵 (갈림길 fork / 포털 portal 포함) ----
+      bolt:     { name: '번개',    icon: '⚡', poly: [[0,0],[.62,0],[.3,.5],[1,.5],[.4,1],[0,1]], round: 0.9, fork: true, portal: true },
+      star5:    { name: '별',      icon: '⭐', gen: 'star', spikes: 5, inner: 0.46, fork: true },
+      heart:    { name: '하트',    icon: '❤️', gen: 'heart', portal: true },
+      hourglass:{ name: '모래시계',icon: '⏳', poly: [[0,0],[1,0],[.6,.5],[1,1],[0,1],[.4,.5]], round: 1.3, fork: true },
+      eight:    { name: '8자',     icon: '8️⃣', gen: 'eight', portal: true },
+      comb:     { name: '빗살',    icon: '🎹', poly: [[0,0],[1,0],[1,.2],[.3,.2],[.3,.4],[1,.4],[1,.6],[.3,.6],[.3,.8],[1,.8],[1,1],[0,1]], round: 0.7, fork: true },
+      snake:    { name: 'S자',     icon: '🐍', poly: [[0,0],[1,0],[1,.34],[.25,.34],[.25,.5],[1,.5],[1,1],[0,1]], round: 0.9, portal: true },
+      stairs:   { name: '계단',    icon: '📶', poly: [[0,0],[.45,0],[.45,.3],[.75,.3],[.75,.6],[1,.6],[1,1],[0,1]], round: 0.9, fork: true, portal: true }
     };
-    const MAP_ORDER = ['square','circle','ellipse','triangle','diamond','cross','ladder','maze','radial','pyramid'];
+    const MAP_ORDER = ['square','circle','ellipse','triangle','diamond','cross','ladder','maze','radial','pyramid','bolt','star5','heart','hourglass','eight','comb','snake','stairs'];
 
     function roundPolyCorners(pts, rad) {
       const n = pts.length, out = [];
@@ -1299,18 +1316,119 @@
         return out;
       }
       if (sh.gen === 'star') {
-        const rx = w / 2 - hb, ry = h / 2 - hb, out = [], spikes = 6;
+        const rx = w / 2 - hb, ry = h / 2 - hb, out = [], spikes = sh.spikes || 6;
         const raw = [];
         for (let i = 0; i < spikes * 2; i++) {
           const a = (i / (spikes * 2)) * Math.PI * 2 - Math.PI / 2;
-          const k = i % 2 === 0 ? 1 : 0.5;
+          const k = i % 2 === 0 ? 1 : (sh.inner || 0.5);
           raw.push([0.5 + Math.cos(a) * 0.5 * k, 0.5 + Math.sin(a) * 0.5 * k]);
         }
         const mapped = raw.map(([u, v]) => [hb + u * (w - 2 * hb), hb + v * (h - 2 * hb)]);
         return roundPolyCorners(mapped, band * 0.7);
       }
+      if (sh.gen === 'heart' || sh.gen === 'eight') {
+        const raw = [], N = 84;
+        for (let i = 0; i < N; i++) {
+          const t = (i / N) * Math.PI * 2;
+          if (sh.gen === 'heart') raw.push([16 * Math.pow(Math.sin(t), 3), -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t))]);
+          else raw.push([Math.sin(2 * t) / 2, -Math.cos(t)]);
+        }
+        let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+        for (const [x, y] of raw) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+        return raw.map(([x, y]) => ({ x: hb + (x - x0) / (x1 - x0) * (w - 2 * hb), y: hb + (y - y0) / (y1 - y0) * (h - 2 * hb) }));
+      }
       const mapped = sh.poly.map(([u, v]) => [hb + u * (w - 2 * hb), hb + v * (h - 2 * hb)]);
       return roundPolyCorners(mapped, band * (sh.round || 1));
+    }
+    // ---- 갈림길(지름길 차선) · 포털(순간이동) 자동 배치 ---------------------------
+    function distToMain(x, y) {
+      const wps = arena.waypoints, n = wps.length;
+      let best = 1e9;
+      for (let i = 0; i < n; i++) {
+        const a = wps[i], b = wps[(i + 1) % n];
+        const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1;
+        let t = ((x - a.x) * dx + (y - a.y) * dy) / l2; t = Math.max(0, Math.min(1, t));
+        const d = Math.hypot(x - (a.x + dx * t), y - (a.y + dy * t));
+        if (d < best) best = d;
+      }
+      return best;
+    }
+    function buildGates() {
+      arena.gates = {}; arena.branches = []; arena.portals = [];
+      for (const en of ((typeof state !== "undefined" && state.enemies) || [])) en.br = null;
+      const sh = MAP_SHAPES[arena.shapeId];
+      if (!sh || !(sh.fork || sh.portal)) return;
+      const wps = arena.waypoints, n = wps.length, P = arena.pathLen, cum = arena.cum;
+      const md = Math.min(arena.w, arena.h), band = arena.trackBand;
+      const step = Math.max(1, Math.floor(n / 56));
+      const cand = [];
+      for (let i = 0; i < n; i += step) cand.push(i);
+      const used = [];
+      const farFromUsed = (idx, gap) => used.every(u => { const d = Math.abs(cum[idx] - cum[u]); return Math.min(d, P - d) > gap * P; });
+      const nearStart = idx => Math.min(cum[idx], P - cum[idx]) < 0.07 * P;
+      if (sh.fork) {
+        for (const [lo, hi, ratio] of [[0.2, 0.55, 2.0], [0.2, 0.75, 1.6], [0.12, 0.95, 1.25]]) {
+          let best = null, bestS = -1e9;
+          for (const i of cand) for (const j of cand) {
+            if (i === j || nearStart(i) || nearStart(j)) continue;
+            const pd = ((cum[j] - cum[i]) % P + P) % P;
+            if (pd < 0.2 * P || pd > 0.55 * P) continue;
+            const A = wps[i], B = wps[j], L = Math.hypot(A.x - B.x, A.y - B.y);
+            if (L < lo * md || L > hi * md || pd < ratio * L) continue;
+            let ok = true;
+            for (let k = 1; k <= 19 && ok; k++) {
+              const t = k / 20, d0 = t * L;
+              if (d0 < band * 1.3 || L - d0 < band * 1.3) continue;
+              if (distToMain(A.x + (B.x - A.x) * t, A.y + (B.y - A.y) * t) < band * 0.95) ok = false;
+            }
+            if (!ok) continue;
+            const sc = pd - L - Math.abs(L - 0.34 * md) * 0.6;
+            if (sc > bestS) { bestS = sc; best = { i, j }; }
+          }
+          if (best) {
+            const br = { pts: [{ x: wps[best.i].x, y: wps[best.i].y }, { x: wps[best.j].x, y: wps[best.j].y }], exit: best.j, entry: best.i };
+            arena.branches.push(br);
+            arena.gates[best.i] = { type: 'fork', br, p: 0.5 };
+            used.push(best.i, best.j);
+            break;
+          }
+        }
+      }
+      if (sh.portal) {
+        const fwd = !sh.fork;
+        let best = null, bestS = -1e9;
+        for (const a of cand) {
+          if (nearStart(a) || !farFromUsed(a, 0.08)) continue;
+          const target = ((cum[a] + (fwd ? 0.3 : -0.3) * P) % P + P) % P;
+          let b = 0, bd = 1e9;
+          for (const q of cand) { const d = Math.abs(cum[q] - target); const dd = Math.min(d, P - d); if (dd < bd) { bd = dd; b = q; } }
+          if (nearStart(b) || !farFromUsed(b, 0.06) || b === a) continue;
+          const A = wps[a], B = wps[b];
+          const sep = Math.hypot(A.x - B.x, A.y - B.y);
+          if (sep < 0.22 * md) continue;
+          const sc = sep - bd * 0.5;
+          if (sc > bestS) { bestS = sc; best = { a, b }; }
+        }
+        if (best) {
+          arena.gates[best.a] = { type: 'portal', to: best.b, p: 0.5, fwd };
+          arena.portals.push({ a: best.a, b: best.b, fwd });
+        }
+      }
+    }
+    function passGate(en) {
+      const g = arena.gates && arena.gates[en.wpIdx];
+      if (!g || en.isDungeon || en.isDropper) return;
+      if (g.type === 'fork') {
+        if (Math.random() < g.p) { en.br = g.br; en.bi = 0; }
+      } else if (g.type === 'portal' && !(en.pcd > 0) && Math.random() < g.p) {
+        const wps = arena.waypoints;
+        if (state.effects.length < 160) {
+          state.effects.push({ kind: 'ring', x: en.x, y: en.y, r: 26, color: '#c084fc', life: 0.35, maxLife: 0.35 });
+          const B = wps[g.to];
+          state.effects.push({ kind: 'ring', x: B.x, y: B.y, r: 26, color: '#22d3ee', life: 0.35, maxLife: 0.35 });
+        }
+        en.wpIdx = g.to; en.segT = 0; en.pushBack = 0; en.pcd = 1.5;
+      }
     }
     function distToPath(x, y) {
       const wps = arena.waypoints, n = wps.length;
@@ -1321,6 +1439,15 @@
         let t = ((x - a.x) * dx + (y - a.y) * dy) / l2; t = Math.max(0, Math.min(1, t));
         const d = Math.hypot(x - (a.x + dx * t), y - (a.y + dy * t));
         if (d < best) best = d;
+      }
+      if (arena.branches) for (const br of arena.branches) {
+        for (let i = 0; i + 1 < br.pts.length; i++) {
+          const a = br.pts[i], b = br.pts[i + 1];
+          const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1;
+          let t = ((x - a.x) * dx + (y - a.y) * dy) / l2; t = Math.max(0, Math.min(1, t));
+          const d = Math.hypot(x - (a.x + dx * t), y - (a.y + dy * t));
+          if (d < best) best = d;
+        }
       }
       return best;
     }
@@ -1361,6 +1488,7 @@
       arena.waypoints = buildMapWaypoints(arena.shapeId || 'square', w, h, band);
 
       buildPathMetrics();
+      buildGates();
 
       const shrineR = Math.max(22, Math.min(30, Math.floor(Math.min(iw, ih) * 0.09)));
       const shrineX = ix + iw - shrineR - Math.max(12, iw * 0.065);
@@ -1422,6 +1550,25 @@
       bgCtx.setLineDash([6, 8]);
       trace(); bgCtx.strokeStyle = 'rgba(255, 244, 214, 0.6)'; bgCtx.lineWidth = 1.6; bgCtx.stroke();
       bgCtx.setLineDash([]);
+      for (const br of (arena.branches || [])) {
+        const a = br.pts[0], b = br.pts[br.pts.length - 1];
+        const tr2 = () => { bgCtx.beginPath(); bgCtx.moveTo(a.x, a.y); for (const q of br.pts) bgCtx.lineTo(q.x, q.y); };
+        bgCtx.shadowColor = '#a78bfa'; bgCtx.shadowBlur = 10;
+        tr2(); bgCtx.strokeStyle = '#8b5cf6'; bgCtx.lineWidth = band * 0.8 + 4; bgCtx.stroke();
+        bgCtx.shadowBlur = 0;
+        tr2(); bgCtx.strokeStyle = '#c4b5fd'; bgCtx.lineWidth = band * 0.8 + 1.5; bgCtx.stroke();
+        tr2(); bgCtx.strokeStyle = '#9a8566'; bgCtx.lineWidth = band * 0.8 - 1; bgCtx.stroke();
+        bgCtx.setLineDash([5, 7]);
+        tr2(); bgCtx.strokeStyle = 'rgba(255,244,214,0.55)'; bgCtx.lineWidth = 1.4; bgCtx.stroke();
+        bgCtx.setLineDash([]);
+        for (const q of [a, b]) {
+          bgCtx.beginPath(); bgCtx.arc(q.x, q.y, band * 0.5, 0, Math.PI * 2);
+          bgCtx.fillStyle = 'rgba(139,92,246,0.55)'; bgCtx.fill();
+          bgCtx.lineWidth = 2; bgCtx.strokeStyle = '#ddd6fe'; bgCtx.stroke();
+        }
+        bgCtx.font = '900 10px system-ui, sans-serif'; bgCtx.textAlign = 'center'; bgCtx.textBaseline = 'middle';
+        bgCtx.fillStyle = '#fff'; bgCtx.fillText('Y', a.x, a.y + 0.5);
+      }
       bgCtx.fillStyle = 'rgba(255, 244, 200, 0.7)';
       for (let d = 30; d < arena.pathLen - 10; d += 56) {
         const pt = pointAtDist(d);
@@ -1431,49 +1578,53 @@
       }
       bgCtx.restore();
 
-      const cs = comboShrine;
-      bgCtx.save();
-      bgCtx.fillStyle = 'rgba(15, 23, 42, 0.35)';
-      bgCtx.beginPath();
-      bgCtx.ellipse(cs.x + 4, cs.y + 6, cs.r + 4, cs.r + 2, 0, 0, Math.PI * 2);
-      bgCtx.fill();
+      if (!config.view25) drawComboShrine(bgCtx);
+    }
 
-      bgCtx.fillStyle = '#1e293b';
-      bgCtx.beginPath();
-      bgCtx.arc(cs.x, cs.y, cs.r + 3, 0, Math.PI * 2);
-      bgCtx.fill();
+    function drawComboShrine(c) {
+      const cs = arena.comboShrine;
+      c.save();
+      c.fillStyle = 'rgba(15, 23, 42, 0.35)';
+      c.beginPath();
+      c.ellipse(cs.x + 4, cs.y + 6, cs.r + 4, cs.r + 2, 0, 0, Math.PI * 2);
+      c.fill();
 
-      bgCtx.fillStyle = '#cbd5e1';
-      bgCtx.fillRect(cs.x - cs.r - 7, cs.y - 5, 8, 10);
-      bgCtx.fillRect(cs.x + cs.r - 1, cs.y - 5, 8, 10);
+      c.fillStyle = '#1e293b';
+      c.beginPath();
+      c.arc(cs.x, cs.y, cs.r + 3, 0, Math.PI * 2);
+      c.fill();
 
-      bgCtx.strokeStyle = '#f59e0b';
-      bgCtx.lineWidth = 3;
-      bgCtx.beginPath();
-      bgCtx.arc(cs.x, cs.y, cs.r - 4, 0, Math.PI * 2);
-      bgCtx.stroke();
+      c.fillStyle = '#cbd5e1';
+      c.fillRect(cs.x - cs.r - 7, cs.y - 5, 8, 10);
+      c.fillRect(cs.x + cs.r - 1, cs.y - 5, 8, 10);
 
-      const blueGrad = bgCtx.createRadialGradient(cs.x, cs.y, 2, cs.x, cs.y, cs.r - 8);
+      c.strokeStyle = '#f59e0b';
+      c.lineWidth = 3;
+      c.beginPath();
+      c.arc(cs.x, cs.y, cs.r - 4, 0, Math.PI * 2);
+      c.stroke();
+
+      const blueGrad = c.createRadialGradient(cs.x, cs.y, 2, cs.x, cs.y, cs.r - 8);
       blueGrad.addColorStop(0, '#e0f2fe');
       blueGrad.addColorStop(0.55, '#0284c7');
       blueGrad.addColorStop(1, '#0f172a');
-      bgCtx.fillStyle = blueGrad;
-      bgCtx.beginPath();
-      bgCtx.arc(cs.x, cs.y, cs.r - 7, 0, Math.PI * 2);
-      bgCtx.fill();
+      c.fillStyle = blueGrad;
+      c.beginPath();
+      c.arc(cs.x, cs.y, cs.r - 7, 0, Math.PI * 2);
+      c.fill();
 
-      bgCtx.font = '800 9.5px Inter, sans-serif';
-      bgCtx.textAlign = 'center';
-      bgCtx.fillStyle = '#fef08a';
-      bgCtx.strokeStyle = 'rgba(2, 6, 23, 0.85)';
-      bgCtx.lineWidth = 3;
-      bgCtx.strokeText('조합소', cs.x, cs.y - 4);
-      bgCtx.fillText('조합소', cs.x, cs.y - 4);
-      bgCtx.fillStyle = '#bae6fd';
-      bgCtx.strokeText('조합법: F3', cs.x, cs.y + 8);
-      bgCtx.fillText('조합법: F3', cs.x, cs.y + 8);
-      bgCtx.restore();
-    }
+      c.font = '800 9.5px Inter, sans-serif';
+      c.textAlign = 'center';
+      c.fillStyle = '#fef08a';
+      c.strokeStyle = 'rgba(2, 6, 23, 0.85)';
+      c.lineWidth = 3;
+      c.strokeText('조합소', cs.x, cs.y - 4);
+      c.fillText('조합소', cs.x, cs.y - 4);
+      c.fillStyle = '#bae6fd';
+      c.strokeText('조합법: F3', cs.x, cs.y + 8);
+      c.fillText('조합법: F3', cs.x, cs.y + 8);
+      c.restore();
+        }
 
     function resizeBattleCanvas() {
       const rect = arenaContainer.getBoundingClientRect();
@@ -1652,6 +1803,7 @@
           rebuildStoneFloorCache();
         }
         if (config.mapId === 'random') showToast(`🗺️ ${r}R 맵: ${MAP_SHAPES[id].name}`);
+        if (id !== arena.__lastGateMsg) { arena.__lastGateMsg = id; const gm = []; if (arena.branches && arena.branches.length) gm.push('🟣 갈림길: 몬스터가 지름길로 빠질 수 있어요'); if (arena.portals && arena.portals.length) gm.push('🌀 포털(보라→청록): 들어가면 순간이동'); if (gm.length) setTimeout(() => showToast(gm.join(' · ')), 1800); }
       }
       state.zones = pickTerrain(r);
       {
@@ -3247,8 +3399,9 @@
           }
         }
 
-        const p0 = wps[en.wpIdx];
-        const p1 = wps[(en.wpIdx + 1) % wps.length];
+        if (en.pcd > 0) en.pcd -= simDt;
+        const p0 = en.br ? en.br.pts[en.bi] : wps[en.wpIdx];
+        const p1 = en.br ? en.br.pts[en.bi + 1] : wps[(en.wpIdx + 1) % wps.length];
         const segLen = Math.max(1, Math.hypot(p1.x - p0.x, p1.y - p0.y));
         let spd = en.speed * en.spdMul * (en.slowTimer > 0 ? 0.45 : 1.0) * (en.stagger > 0 ? 0.3 : 1.0) * zoneSpeedMul(en);
         if (en.pushBack > 0.1) {            // 피격 시 뒤로 살짝 밀림
@@ -3261,10 +3414,16 @@
         en.segT += (spd * simDt) / segLen;
         if (en.segT >= 1) {
           en.segT -= 1;
-          en.wpIdx = (en.wpIdx + 1) % wps.length;
+          if (en.br) {
+            en.bi++;
+            if (en.bi >= en.br.pts.length - 1) { en.wpIdx = en.br.exit; en.br = null; en.segT = 0; }
+          } else {
+            en.wpIdx = (en.wpIdx + 1) % wps.length;
+            passGate(en);
+          }
         }
-        const c0 = wps[en.wpIdx];
-        const c1 = wps[(en.wpIdx + 1) % wps.length];
+        const c0 = en.br ? en.br.pts[en.bi] : wps[en.wpIdx];
+        const c1 = en.br ? en.br.pts[en.bi + 1] : wps[(en.wpIdx + 1) % wps.length];
         en.x = c0.x + (c1.x - c0.x) * en.segT;
         en.y = c0.y + (c1.y - c0.y) * en.segT;
         {
@@ -3513,17 +3672,8 @@
      * 8. REALISTIC ACTION RENDERER
      * ============================================================================
      */
-    function renderArena() {
+    function drawZones() {
       const { w, h, lotteryShrine } = arena;
-      ctx.save();
-      if (state.shakeTimer > 0 && state.shakeMag > 0) {
-        const sx = (Math.random() - 0.5) * state.shakeMag * 2;
-        const sy = (Math.random() - 0.5) * state.shakeMag * 2;
-        ctx.translate(sx, sy);
-      }
-
-      ctx.drawImage(bgCache, 0, 0, w, h);
-
       // 지형 효과 표시: 구간 색칠 + 움직이는 화살표/물결
       if (state.zones && state.zones.length) {
         const tNow = performance.now() / 1000;
@@ -3572,6 +3722,28 @@
         }
       }
 
+    }
+    function drawPortals() {
+      if (!arena.portals || !arena.portals.length) return;
+      const t = performance.now() / 1000;
+      for (const p of arena.portals) {
+        [[p.a, '#c084fc', 1], [p.b, '#22d3ee', -1]].forEach(([idx, col, dir]) => {
+          const q = arena.waypoints[idx];
+          if (!q) return;
+          const R = arena.trackBand * 0.58;
+          ctx.save(); ctx.translate(q.x, q.y);
+          const g = ctx.createRadialGradient(0, 0, 2, 0, 0, R);
+          g.addColorStop(0, 'rgba(255,255,255,0.95)'); g.addColorStop(0.5, col + 'cc'); g.addColorStop(1, col + '00');
+          ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = col; ctx.lineWidth = 2.6; ctx.setLineDash([7, 5]);
+          ctx.rotate(t * 2.2 * dir); ctx.beginPath(); ctx.arc(0, 0, R * 0.78, 0, Math.PI * 2); ctx.stroke();
+          ctx.setLineDash([3, 6]); ctx.rotate(-t * 4 * dir); ctx.beginPath(); ctx.arc(0, 0, R * 0.5, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+        });
+      }
+    }
+    function drawLotteryShrine() {
+      const { w, h, lotteryShrine } = arena;
       const ls = lotteryShrine;
       const mpPct = Math.max(0, Math.min(1, state.mp / state.maxMp));
       ctx.save();
@@ -3628,6 +3800,9 @@
       ctx.fillText('유닛을 뽑으려면 이 성소를 클릭하세요', pillX + pillW * 0.5, pillY + 11);
       ctx.restore();
 
+    }
+    function drawSelection() {
+      const { w, h, lotteryShrine } = arena;
       const selUnit = state.units.find(u => u.uid === state.selectedUid);
       if (selUnit) {
         ctx.save();
@@ -3647,14 +3822,9 @@
         ctx.restore();
       }
 
-      for (const u of state.units) {
-        drawFreeformUnit(u);
-      }
-
-      for (const en of state.enemies) {
-        drawEnemyEntity(en);
-      }
-
+    }
+    function drawEnemyShots() {
+      const { w, h, lotteryShrine } = arena;
       // 적 공격 표시 + 낙하 충격파
       for (const sh of state.enemyShots) {
         ctx.save();
@@ -3672,6 +3842,9 @@
         ctx.restore();
       }
 
+    }
+    function drawDungeonBanner() {
+      const { w, h, lotteryShrine } = arena;
       if (state.dungeon) {
         const dg = state.dungeon, D = dungeonById(dg.id);
         const left = Math.max(0, dg.limit - (state.time - dg.t0));
@@ -3688,6 +3861,9 @@
         ctx.restore();
       }
 
+    }
+    function drawDropperBanner() {
+      const { w, h, lotteryShrine } = arena;
       // 낙하 몬스터 경보 배너
       {
         const dr = state.enemies.filter(e => e.isDropper);
@@ -3707,6 +3883,9 @@
         }
       }
 
+    }
+    function drawProjectiles() {
+      const { w, h, lotteryShrine } = arena;
       for (const pr of state.projectiles) {
         ctx.save();
         ctx.shadowColor = pr.color || '#fbbf24';
@@ -3736,6 +3915,9 @@
         ctx.restore();
       }
 
+    }
+    function drawEffects() {
+      const { w, h, lotteryShrine } = arena;
       for (const ef of state.effects) {
         const alpha = Math.max(0, ef.life / ef.maxLife);
         ctx.save();
@@ -3783,14 +3965,18 @@
         ctx.restore();
       }
 
+    }
+    function drawSparks() {
+      const { w, h, lotteryShrine } = arena;
       for (const sp of state.sparks) {
         ctx.globalAlpha = Math.max(0, sp.life / sp.max);
         ctx.fillStyle = sp.c;
         ctx.fillRect(sp.x - sp.s / 2, sp.y - sp.s / 2, sp.s, sp.s);
       }
       ctx.globalAlpha = 1;
+    }
+    function drawFloatText(ft) {
       ctx.textAlign = 'center';
-      for (const ft of state.floatTexts) {
         ctx.font = `900 ${ft.size || 11}px Inter, sans-serif`;
         ctx.save();
         ctx.globalAlpha = Math.min(1, Math.max(0, ft.life / 0.5));
@@ -3799,7 +3985,110 @@
         ctx.fillStyle = ft.color;
         ctx.fillText(ft.text, ft.x, ft.y);
         ctx.restore();
+      
+    }
+    function drawFloatTexts() {
+      for (const ft of state.floatTexts) drawFloatText(ft);
+    }
+
+    // ---- 2.5D 화면: 바닥은 원근 변환, 유닛·몬스터는 세워서 그림 ------------------
+    const V25 = { smin: 0.7, tab: null, key: '', wcv: null, wctx: null };
+    function v25On() { return config.view25 === true; }
+    function v25S(y) { const t = Math.max(0, Math.min(1, y / arena.h)); return V25.smin + (1 - V25.smin) * t; }
+    function v25Y(y) {
+      const t = Math.max(0, Math.min(1, y / arena.h)), a = (1 - V25.smin) / 2, b = V25.smin;
+      return arena.h * (b * t + a * t * t) / (b + a);
+    }
+    function v25InvY(ys) {
+      const a = (1 - V25.smin) / 2, b = V25.smin;
+      const c = Math.max(0, Math.min(1, ys / arena.h)) * (b + a);
+      const t = a < 1e-6 ? c / b : (-b + Math.sqrt(b * b + 4 * a * c)) / (2 * a);
+      return t * arena.h;
+    }
+    function v25P(x, y) { const s = v25S(y); return { x: arena.w / 2 + (x - arena.w / 2) * s, y: v25Y(y), s }; }
+    function screenToWorld(px, py) {
+      if (!v25On()) return { x: px, y: py };
+      const y = v25InvY(py), s = v25S(y);
+      return { x: arena.w / 2 + (px - arena.w / 2) / s, y };
+    }
+    function billboard(x, y, fn, k) {
+      const P = v25P(x, y), sc = P.s * (k || 1);
+      ctx.save(); ctx.translate(P.x, P.y); ctx.scale(sc, sc); ctx.translate(-x, -y);
+      fn();
+      ctx.restore();
+    }
+    function v25BuildTab() {
+      const Wd = canvas.width, Hd = canvas.height, key = Wd + 'x' + Hd + 'x' + V25.smin + 'x' + arena.h;
+      if (V25.key === key) return;
+      const rows = [], STEP = 2;
+      for (let r = 0; r < Hd; r += STEP) {
+        const r2 = Math.min(Hd, r + STEP);
+        const ya = v25InvY(r / Hd * arena.h) / arena.h * Hd, yb = v25InvY(r2 / Hd * arena.h) / arena.h * Hd;
+        const s = v25S(v25InvY((r + r2) / 2 / Hd * arena.h));
+        rows.push([r, r2 - r, ya, Math.max(0.6, yb - ya), (Wd - Wd * s) / 2, Wd * s]);
       }
+      V25.tab = rows; V25.key = key;
+    }
+    function renderArena25() {
+      const { w, h, lotteryShrine, comboShrine } = arena;
+      const main = ctx;
+      if (!V25.wcv) { V25.wcv = document.createElement('canvas'); V25.wctx = V25.wcv.getContext('2d'); }
+      if (V25.wcv.width !== canvas.width || V25.wcv.height !== canvas.height) { V25.wcv.width = canvas.width; V25.wcv.height = canvas.height; }
+      v25BuildTab();
+      const Wd = canvas.width, Hd = canvas.height, dpr = Wd / w;
+      // 1) 평면 월드(바닥/효과)를 따로 그림
+      ctx = V25.wctx;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.globalAlpha = 1;
+      ctx.drawImage(bgCache, 0, 0, w, h);
+      drawZones(); drawPortals(); drawSelection(); drawEnemyShots(); drawProjectiles(); drawEffects(); drawSparks();
+      ctx = main;
+      // 2) 원근 변환해서 화면에 붙임
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      const bg = ctx.createLinearGradient(0, 0, 0, Hd);
+      bg.addColorStop(0, '#0b1220'); bg.addColorStop(1, '#1e293b');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, Wd, Hd);
+      ctx.imageSmoothingEnabled = true;
+      for (const r of V25.tab) ctx.drawImage(V25.wcv, 0, r[2], Wd, r[3], r[4], r[0], r[5], r[1]);
+      const fog = ctx.createLinearGradient(0, 0, 0, Hd * 0.3);
+      fog.addColorStop(0, 'rgba(11,18,32,0.62)'); fog.addColorStop(1, 'rgba(11,18,32,0)');
+      ctx.fillStyle = fog; ctx.fillRect(0, 0, Wd, Hd * 0.3);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // 3) 세워진 물체 (뒤쪽부터)
+      const list = [];
+      for (const u of state.units) list.push({ y: u.y, x: u.x, f: () => drawFreeformUnit(u) });
+      for (const en of state.enemies) list.push({ y: en.y, x: en.x, f: () => drawEnemyEntity(en) });
+      list.push({ y: lotteryShrine.y, x: lotteryShrine.x, f: drawLotteryShrine });
+      list.push({ y: comboShrine.y, x: comboShrine.x, f: () => drawComboShrine(ctx) });
+      list.sort((a, b) => a.y - b.y);
+      for (const it of list) billboard(it.x, it.y, it.f);
+      for (const ft of state.floatTexts) billboard(ft.x, ft.y, () => drawFloatText(ft));
+      drawDungeonBanner(); drawDropperBanner();
+      ctx.globalAlpha = 1;
+    }
+    function renderArena() {
+      if (v25On()) { renderArena25(); return; }
+      const { w, h, lotteryShrine } = arena;
+      ctx.save();
+      if (state.shakeTimer > 0 && state.shakeMag > 0) {
+        const sx = (Math.random() - 0.5) * state.shakeMag * 2;
+        const sy = (Math.random() - 0.5) * state.shakeMag * 2;
+        ctx.translate(sx, sy);
+      }
+      ctx.drawImage(bgCache, 0, 0, w, h);
+      drawZones();
+      drawPortals();
+      drawLotteryShrine();
+      drawSelection();
+      for (const u of state.units) drawFreeformUnit(u);
+      for (const en of state.enemies) drawEnemyEntity(en);
+      drawEnemyShots();
+      drawDungeonBanner();
+      drawDropperBanner();
+      drawProjectiles();
+      drawEffects();
+      drawSparks();
+      drawFloatTexts();
       ctx.restore();
     }
 
@@ -4229,8 +4518,9 @@
       if (!state.running || state.paused) return;
 
       const rect = canvas.getBoundingClientRect();
-      const px = e.clientX - rect.left;
-      const py = e.clientY - rect.top;
+      const sp0 = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+      const px = sp0.x;
+      const py = sp0.y;
 
       for (let i = state.units.length - 1; i >= 0; i--) {
         const u = state.units[i];
@@ -4267,8 +4557,9 @@
       if (!u) return;
 
       const rect = canvas.getBoundingClientRect();
-      const px = e.clientX - rect.left + state.dragOffsetX;
-      const py = e.clientY - rect.top + state.dragOffsetY;
+      const sp1 = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+      const px = sp1.x + state.dragOffsetX;
+      const py = sp1.y + state.dragOffsetY;
 
       u.x = clampUnitX(px);
       u.y = clampUnitY(py);
@@ -4810,6 +5101,11 @@
     document.getElementById('btnDraw').addEventListener('click', drawLotteryUnit);
     document.getElementById('heroBtn').addEventListener('click', openHeroWindow);
     renderHeroBadge();
+    {
+      const vt = document.getElementById('view25Toggle');
+      vt.checked = config.view25 === true;
+      vt.addEventListener('change', () => { config.view25 = vt.checked; try { localStorage.setItem('starreel_view25_v1', vt.checked ? '1' : '0'); } catch (e) {} });
+    }
     {
       const rt = document.getElementById('reelToggle');
       rt.checked = !!config.reel;
