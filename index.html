@@ -14,6 +14,7 @@
   
   
   
+  
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#070a12" />
@@ -3709,7 +3710,7 @@
             ty: target.y,
             color: u.trim,
             isCrit,
-            life: 0.19
+            life: ATK_LIFE[u.actionType] || 0.19, max: ATK_LIFE[u.actionType] || 0.19
           });
 
           if (u.actionType === 'frost') target.slowTimer = Math.max(target.slowTimer, 1.2);
@@ -4077,38 +4078,7 @@
       }
 
     }
-    function drawProjectiles() {
-      const { w, h, lotteryShrine } = arena;
-      for (const pr of state.projectiles) {
-        ctx.save();
-        ctx.shadowColor = pr.color || '#fbbf24';
-        ctx.shadowBlur = pr.isCrit ? 12 : 7;
-        ctx.strokeStyle = pr.isCrit ? '#fef08a' : (pr.color || '#fbbf24');
-        ctx.lineWidth = pr.kind === 'beam' ? 4 : (pr.isCrit ? 3.2 : 2.1);
-
-        if (pr.kind === 'lightning') {
-          const mx = (pr.x + pr.tx) * 0.5 + (Math.random() - 0.5) * 16;
-          const my = (pr.y + pr.ty) * 0.5 + (Math.random() - 0.5) * 16;
-          ctx.beginPath();
-          ctx.moveTo(pr.x, pr.y);
-          ctx.lineTo(mx, my);
-          ctx.lineTo(pr.tx, pr.ty);
-          ctx.stroke();
-        } else {
-          ctx.beginPath();
-          ctx.moveTo(pr.x, pr.y);
-          ctx.lineTo(pr.tx, pr.ty);
-          ctx.stroke();
-        }
-
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(pr.tx, pr.ty, pr.isCrit ? 5 : 3.2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
-
-    }
+    function drawProjectiles() { for (const pr of state.projectiles) drawAttackFx(pr); }
     function drawEffects() {
       const { w, h, lotteryShrine } = arena;
       for (const ef of state.effects) {
@@ -4169,35 +4139,176 @@
       ctx.globalAlpha = 1;
     }
     // ---- 3D 화면용 공중 연출: 포물선 탄도 / 하늘에서 내리치는 번개 / 솟는 빛기둥 / 튀는 파편 ----
-    function drawProjectiles3D() {
-      for (const pr of state.projectiles) {
-        const A = camP(pr.x, pr.y), B = camP(pr.tx, pr.ty);
-        const dist = Math.hypot(A.x - B.x, A.y - B.y);
-        const lift = Math.min(70, 8 + dist * 0.28), sc = (A.s + B.s) / 2;
-        ctx.save();
-        ctx.strokeStyle = 'rgba(0,0,0,0.28)'; ctx.lineWidth = 2 * sc;
-        ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke();
-        ctx.shadowColor = pr.color || '#fbbf24'; ctx.shadowBlur = pr.isCrit ? 12 : 7;
-        ctx.strokeStyle = pr.isCrit ? '#fef08a' : (pr.color || '#fbbf24');
-        ctx.lineWidth = (pr.kind === 'beam' ? 4 : (pr.isCrit ? 3.2 : 2.1)) * sc;
-        ctx.beginPath();
-        ctx.moveTo(A.x, A.y - 10 * A.s);
-        if (pr.kind === 'lightning') {
-          const n = 4;
-          for (let i = 1; i < n; i++) {
-            const t = i / n;
-            ctx.lineTo(A.x + (B.x - A.x) * t + (Math.random() - 0.5) * 16, A.y - 10 * A.s + (B.y - 6 * B.s - A.y + 10 * A.s) * t - Math.sin(t * Math.PI) * lift * 0.5 + (Math.random() - 0.5) * 12);
-          }
-          ctx.lineTo(B.x, B.y - 6 * B.s);
-        } else {
-          ctx.quadraticCurveTo((A.x + B.x) / 2, (A.y + B.y) / 2 - lift * sc, B.x, B.y - 6 * B.s);
-        }
-        ctx.stroke();
-        ctx.fillStyle = '#fff';
-        ctx.beginPath(); ctx.arc(B.x, B.y - 6 * B.s, (pr.isCrit ? 5 : 3.2) * B.s, 0, Math.PI * 2); ctx.fill();
-        ctx.restore();
+    // ---- 공격 유형별 연출 (연사/레일건/미사일/번개/냉기/화염/플라즈마/검기/산성/궤도) ----------
+    const ATK_LIFE = { rapid: 0.17, railgun: 0.2, rocket: 0.36, lightning: 0.24, frost: 0.3, flame: 0.26, plasma: 0.32, slash: 0.24, acid: 0.36, orbital: 0.55, beam: 0.26 };
+    function jagPath(x0, y0, x1, y1, seg, amp) {
+      const dx = x1 - x0, dy = y1 - y0, d = Math.hypot(dx, dy) || 1, nx = -dy / d, ny = dx / d;
+      ctx.moveTo(x0, y0);
+      for (let i = 1; i < seg; i++) {
+        const t = i / seg, o = (Math.random() - 0.5) * 2 * amp;
+        ctx.lineTo(x0 + dx * t + nx * o, y0 + dy * t + ny * o);
       }
+      ctx.lineTo(x1, y1);
     }
+    function drawAttackFx(pr) {
+      const ident = !v25On();
+      const A = ident ? { x: pr.x, y: pr.y, s: 1 } : camP(pr.x, pr.y);
+      const B = ident ? { x: pr.tx, y: pr.ty, s: 1 } : camP(pr.tx, pr.ty);
+      const sc = (A.s + B.s) / 2;
+      const ax = A.x, ay = A.y - (ident ? 0 : 10 * A.s), bx = B.x, by = B.y - (ident ? 0 : 6 * B.s);
+      if (!pr.max) pr.max = Math.max(pr.life, 0.05);
+      const p = Math.min(1, Math.max(0, 1 - pr.life / pr.max));
+      const dx = bx - ax, dy = by - ay, dist = Math.hypot(dx, dy) || 1, nx = -dy / dist, ny = dx / dist, ang = Math.atan2(dy, dx);
+      const col = pr.color || '#fbbf24', crit = pr.isCrit, k = crit ? 1.35 : 1;
+      const pt = (t, arc) => ({ x: ax + dx * t, y: ay + dy * t - (arc || 0) * 4 * t * (1 - t) });
+      ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      const glow = (c, b) => { ctx.shadowColor = c; ctx.shadowBlur = b; };
+      switch (pr.kind) {
+        case 'rapid': {                                   // 연사: 빠른 예광탄 3발 + 총구 섬광
+          glow(col, 8); ctx.strokeStyle = crit ? '#fff7b0' : col; ctx.lineWidth = 2.2 * sc * k;
+          for (let i = 0; i < 3; i++) {
+            const t = p * 1.7 - i * 0.16; if (t <= 0 || t - 0.2 >= 1) continue;
+            const a = pt(Math.max(0, t - 0.22)), b = pt(Math.min(1, t));
+            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+          }
+          if (p < 0.4) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ax + Math.cos(ang) * 6 * sc, ay + Math.sin(ang) * 6 * sc, 6 * sc * (1 - p / 0.4), 0, 7); ctx.fill(); }
+          if (p > 0.45) { const q = (p - 0.45) / 0.55; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6 * sc; ctx.globalAlpha = 1 - q; for (let i = 0; i < 5; i++) { const a = i * 1.26 + pr.x; ctx.beginPath(); ctx.moveTo(bx + Math.cos(a) * 3 * sc, by + Math.sin(a) * 3 * sc); ctx.lineTo(bx + Math.cos(a) * (6 + q * 9) * sc, by + Math.sin(a) * (6 + q * 9) * sc); ctx.stroke(); } }
+          break;
+        }
+        case 'railgun': case 'beam': {                    // 광선: 코어 + 번지는 빛
+          const w = ((pr.kind === 'beam' ? 7 : 5) * k) * (1 - p * 0.7) * sc + 0.8;
+          glow(col, 16); ctx.strokeStyle = col; ctx.globalAlpha = 0.85; ctx.lineWidth = w * 1.8;
+          ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+          ctx.shadowBlur = 0; ctx.globalAlpha = 1; ctx.strokeStyle = '#fff'; ctx.lineWidth = w * 0.6;
+          ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+          ctx.globalAlpha = 1 - p; ctx.strokeStyle = col; ctx.lineWidth = 2 * sc; ctx.beginPath(); ctx.arc(bx, by, (8 + p * 24) * sc, 0, 7); ctx.stroke();
+          break;
+        }
+        case 'rocket': {                                  // 미사일: 연기 꼬리 + 폭발
+          const fl = Math.min(1, p / 0.68), arc = Math.min(60, dist * 0.3) * sc;
+          if (p < 0.68) {
+            for (let i = 7; i >= 1; i--) { const t = fl - i * 0.045; if (t <= 0) continue; const q = pt(t, arc); ctx.fillStyle = `rgba(${i < 3 ? '251,146,60' : '148,163,184'},${0.5 - i * 0.055})`; ctx.beginPath(); ctx.arc(q.x, q.y, (2.6 + i * 0.9) * sc, 0, 7); ctx.fill(); }
+            const h = pt(fl, arc), h2 = pt(Math.min(1, fl + 0.02), arc), a2 = Math.atan2(h2.y - h.y, h2.x - h.x);
+            ctx.translate(h.x, h.y); ctx.rotate(a2); glow('#fb923c', 8);
+            ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(7 * sc, 0); ctx.lineTo(-5 * sc, -3.2 * sc); ctx.lineTo(-5 * sc, 3.2 * sc); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(-6 * sc, 0, 2.6 * sc, 0, 7); ctx.fill();
+          } else {
+            const q = (p - 0.68) / 0.32, R = (10 + q * 30) * sc;
+            const g = ctx.createRadialGradient(bx, by, 1, bx, by, R);
+            g.addColorStop(0, `rgba(255,255,255,${1 - q})`); g.addColorStop(0.35, `rgba(253,224,71,${0.9 - q * 0.7})`); g.addColorStop(0.7, `rgba(249,115,22,${0.7 - q * 0.7})`); g.addColorStop(1, 'rgba(239,68,68,0)');
+            ctx.fillStyle = g; ctx.beginPath(); ctx.arc(bx, by, R, 0, 7); ctx.fill();
+            ctx.strokeStyle = `rgba(254,215,170,${1 - q})`; ctx.lineWidth = 2 * sc; ctx.beginPath(); ctx.arc(bx, by, R * 1.15, 0, 7); ctx.stroke();
+          }
+          break;
+        }
+        case 'lightning': {                               // 번개: 길게 번쩍이는 지그재그 + 가지 + 하늘에서 내리치는 섬광
+          const fl = Math.random() < 0.82 ? 1 : 0.45, seg = Math.max(5, Math.round(dist / 14));
+          ctx.globalAlpha = (1 - p * 0.55) * fl;
+          glow('#60a5fa', 18); ctx.strokeStyle = 'rgba(96,165,250,0.75)'; ctx.lineWidth = 7 * sc * k;
+          ctx.beginPath(); jagPath(ax, ay, bx, by, seg, 9 * sc); ctx.stroke();
+          ctx.shadowBlur = 0; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.4 * sc * k;
+          ctx.beginPath(); jagPath(ax, ay, bx, by, seg, 7 * sc); ctx.stroke();
+          ctx.strokeStyle = '#bfdbfe'; ctx.lineWidth = 1.5 * sc;
+          for (let b = 0; b < 2; b++) {
+            const t = 0.25 + b * 0.35 + Math.random() * 0.1, o = pt(t), side = b ? 1 : -1;
+            ctx.beginPath(); jagPath(o.x, o.y, o.x + nx * side * 34 * sc + dx * 0.08, o.y + ny * side * 34 * sc + dy * 0.08, 4, 5 * sc); ctx.stroke();
+          }
+          const top = (ident ? 130 : 150 * B.s);
+          ctx.strokeStyle = '#e0f2fe'; ctx.lineWidth = 2.6 * sc; glow('#38bdf8', 14);
+          ctx.beginPath(); jagPath(bx + (Math.random() - 0.5) * 24, by - top, bx, by, 6, 10 * sc); ctx.stroke();
+          const g = ctx.createRadialGradient(bx, by, 1, bx, by, 26 * sc); g.addColorStop(0, 'rgba(255,255,255,0.9)'); g.addColorStop(1, 'rgba(96,165,250,0)');
+          ctx.shadowBlur = 0; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(bx, by, 26 * sc, 0, 7); ctx.fill();
+          break;
+        }
+        case 'frost': {                                   // 냉기: 얼음 결정 날아가 폭발
+          const t0 = Math.min(1, p / 0.7);
+          if (p < 0.7) for (let i = 0; i < 4; i++) {
+            const t = Math.max(0, t0 - i * 0.05), off = (i - 1.5) * 6 * sc * (1 - t), q = pt(t), x = q.x + nx * off, y = q.y + ny * off;
+            const t2 = pt(Math.max(0, t - 0.12)); ctx.strokeStyle = 'rgba(186,230,253,0.5)'; ctx.lineWidth = 2 * sc; ctx.beginPath(); ctx.moveTo(t2.x + nx * off, t2.y + ny * off); ctx.lineTo(x, y); ctx.stroke();
+            ctx.save(); ctx.translate(x, y); ctx.rotate(ang + t * 7 + i); glow(col, 8);
+            ctx.fillStyle = '#e0f2fe'; ctx.strokeStyle = col; ctx.lineWidth = 1.2;
+            const r = (5 + (i === 0 ? 2 : 0)) * sc * k; ctx.beginPath(); ctx.moveTo(r, 0); ctx.lineTo(0, r * 0.45); ctx.lineTo(-r * 0.7, 0); ctx.lineTo(0, -r * 0.45); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+          } else {
+            const q = (p - 0.7) / 0.3; ctx.strokeStyle = `rgba(224,242,254,${1 - q})`; ctx.lineWidth = 2 * sc; glow(col, 10);
+            for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + 0.3, r1 = (4 + q * 6) * sc, r2 = (10 + q * 20) * sc; ctx.beginPath(); ctx.moveTo(bx + Math.cos(a) * r1, by + Math.sin(a) * r1); ctx.lineTo(bx + Math.cos(a) * r2, by + Math.sin(a) * r2); ctx.stroke(); }
+            ctx.beginPath(); ctx.arc(bx, by, (8 + q * 22) * sc, 0, 7); ctx.stroke();
+          }
+          break;
+        }
+        case 'flame': {                                   // 화염: 퍼지는 불길 분사
+          const N = 16;
+          for (let i = 0; i < N; i++) {
+            const u = ((i + p * 6) % N) / N, t = Math.min(1, u * 1.05), q = pt(t), spread = Math.sin(i * 7.31 + pr.x * 0.13) * u * 15 * sc;
+            const c = u < 0.35 ? '253,224,71' : (u < 0.7 ? '249,115,22' : '220,38,38');
+            ctx.fillStyle = `rgba(${c},${(0.9 - u * 0.35) * (1 - p * 0.5)})`;
+            ctx.beginPath(); ctx.arc(q.x + nx * spread, q.y + ny * spread, (3 + u * 9) * sc * k, 0, 7); ctx.fill();
+          }
+          const R = (12 + 6 * Math.sin(p * 20)) * sc * (1 - p * 0.4), g = ctx.createRadialGradient(bx, by, 1, bx, by, R);
+          g.addColorStop(0, 'rgba(255,255,255,0.9)'); g.addColorStop(0.4, 'rgba(249,115,22,0.8)'); g.addColorStop(1, 'rgba(220,38,38,0)');
+          ctx.fillStyle = g; ctx.beginPath(); ctx.arc(bx, by, R, 0, 7); ctx.fill();
+          break;
+        }
+        case 'plasma': {                                  // 플라즈마: 맥동하는 구체 + 충격파
+          const t0 = Math.min(1, p / 0.72);
+          if (p < 0.72) {
+            for (let i = 5; i >= 1; i--) { const t = t0 - i * 0.06; if (t <= 0) continue; const q = pt(t); ctx.fillStyle = col; ctx.globalAlpha = 0.5 - i * 0.08; ctx.beginPath(); ctx.arc(q.x, q.y, (6 - i * 0.7) * sc, 0, 7); ctx.fill(); }
+            ctx.globalAlpha = 1; const h = pt(t0), R = (7 + Math.sin(p * 40) * 1.6) * sc * k;
+            const g = ctx.createRadialGradient(h.x, h.y, 1, h.x, h.y, R * 2.3); g.addColorStop(0, '#fff'); g.addColorStop(0.35, col); g.addColorStop(1, 'rgba(192,132,252,0)');
+            ctx.fillStyle = g; ctx.beginPath(); ctx.arc(h.x, h.y, R * 2.3, 0, 7); ctx.fill();
+          } else {
+            const q = (p - 0.72) / 0.28; glow(col, 14); ctx.strokeStyle = col; ctx.globalAlpha = 1 - q; ctx.lineWidth = 3 * sc * (1 - q) + 1;
+            ctx.beginPath(); ctx.arc(bx, by, (8 + q * 30) * sc, 0, 7); ctx.stroke();
+            ctx.fillStyle = '#fff'; ctx.globalAlpha = 0.8 * (1 - q); ctx.beginPath(); ctx.arc(bx, by, 7 * sc * (1 - q), 0, 7); ctx.fill();
+          }
+          break;
+        }
+        case 'slash': {                                   // 검기: 초승달 모양 베기
+          const sweep = Math.min(1, p * 2.2), R = 24 * sc * k;
+          const cx = bx - Math.cos(ang) * 4, cy = by - Math.sin(ang) * 4, a0 = ang - 1.25, a1 = a0 + 2.5 * sweep;
+          ctx.globalAlpha = 1 - Math.max(0, p - 0.5) * 2; glow(col, 14);
+          ctx.strokeStyle = col; ctx.lineWidth = 7 * sc * k * (1 - p * 0.5); ctx.beginPath(); ctx.arc(cx, cy, R, a0, a1); ctx.stroke();
+          ctx.shadowBlur = 0; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.4 * sc; ctx.beginPath(); ctx.arc(cx, cy, R, a0 + 0.1, a1); ctx.stroke();
+          ctx.strokeStyle = 'rgba(254,240,138,0.6)'; ctx.lineWidth = 1.5 * sc;
+          for (let i = 0; i < 3; i++) { const o = (i - 1) * 7 * sc, q = pt(Math.min(1, p * 2)); ctx.beginPath(); ctx.moveTo(q.x + nx * o - dx / dist * 14 * sc, q.y + ny * o - dy / dist * 14 * sc); ctx.lineTo(q.x + nx * o, q.y + ny * o); ctx.stroke(); }
+          break;
+        }
+        case 'acid': {                                    // 산성: 포물선으로 날아가 웅덩이로 퍼짐
+          const fl = Math.min(1, p / 0.62), arc = Math.min(55, dist * 0.35) * sc;
+          if (p < 0.62) {
+            for (let i = 1; i <= 4; i++) { const t = fl - i * 0.07; if (t <= 0) continue; const q = pt(t, arc); ctx.fillStyle = col; ctx.globalAlpha = 0.5 - i * 0.1; ctx.beginPath(); ctx.arc(q.x, q.y + i * 3, (3.2 - i * 0.4) * sc, 0, 7); ctx.fill(); }
+            ctx.globalAlpha = 1; const h = pt(fl, arc); glow(col, 8);
+            ctx.fillStyle = col; ctx.strokeStyle = '#14532d'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(h.x, h.y, 5.2 * sc * k, 0, 7); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.beginPath(); ctx.arc(h.x - 1.6 * sc, h.y - 1.8 * sc, 1.5 * sc, 0, 7); ctx.fill();
+          } else {
+            const q = (p - 0.62) / 0.38; ctx.fillStyle = col; ctx.globalAlpha = 0.75 * (1 - q * 0.6);
+            ctx.beginPath(); ctx.ellipse(bx, by + 4 * sc, (8 + q * 18) * sc, (4 + q * 9) * sc, 0, 0, 7); ctx.fill();
+            ctx.fillStyle = '#bbf7d0'; ctx.globalAlpha = 1 - q;
+            for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(bx + (i - 1) * 8 * sc, by - q * (10 + i * 5) * sc, 2.2 * sc, 0, 7); ctx.fill(); }
+          }
+          break;
+        }
+        case 'orbital': {                                 // 궤도 폭격: 조준 → 하늘에서 에너지 기둥
+          const top = ident ? 260 : 300 * B.s;
+          if (p < 0.5) { const a = 1 - p * 1.4; ctx.strokeStyle = `rgba(244,63,94,${a})`; ctx.lineWidth = 2.4 * sc; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.arc(bx, by + 4 * sc, (26 - p * 18) * sc, 0, 7); ctx.stroke(); ctx.setLineDash([]); ctx.beginPath(); ctx.moveTo(bx - 14 * sc, by + 4 * sc); ctx.lineTo(bx + 14 * sc, by + 4 * sc); ctx.moveTo(bx, by - 10 * sc); ctx.lineTo(bx, by + 18 * sc); ctx.stroke(); }
+          if (p >= 0.3) {
+            const q = (p - 0.3) / 0.7, w = (20 * (1 - q * 0.65) + 4) * sc * k;
+            const g = ctx.createLinearGradient(0, by - top, 0, by); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, col + 'aa'); g.addColorStop(1, '#ffffff');
+            ctx.globalAlpha = 1 - q * 0.75; ctx.fillStyle = g; ctx.fillRect(bx - w / 2, by - top, w, top);
+            ctx.fillStyle = '#fff'; ctx.fillRect(bx - w * 0.14, by - top * 0.8, w * 0.28, top * 0.8);
+            ctx.strokeStyle = col; ctx.lineWidth = 3 * sc; ctx.globalAlpha = 1 - q; glow(col, 12);
+            ctx.beginPath(); ctx.ellipse(bx, by + 4 * sc, (12 + q * 40) * sc, (6 + q * 18) * sc, 0, 0, 7); ctx.stroke();
+          }
+          break;
+        }
+        default: {
+          glow(col, 7); ctx.strokeStyle = crit ? '#fef08a' : col; ctx.lineWidth = 2.1 * sc;
+          ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+          ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(bx, by, 3 * sc, 0, 7); ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+    function drawProjectiles3D() { for (const pr of state.projectiles) drawAttackFx(pr); }
     function drawEffectsAir() {
       for (const ef of state.effects) {
         const alpha = Math.max(0, ef.life / ef.maxLife);
