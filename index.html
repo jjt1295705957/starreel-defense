@@ -12,6 +12,7 @@
   
   
   
+  
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#070a12" />
@@ -996,7 +997,11 @@
             dungeonClears: parsed.dungeonClears && typeof parsed.dungeonClears === 'object' ? parsed.dungeonClears : {},
             inventory: Array.isArray(parsed.inventory) ? parsed.inventory.slice(0, 80).map(it => ({ ...it, eq: null })) : [],
             xp: +parsed.xp > 0 ? +parsed.xp : 0,
-            stats: Object.assign({ atk: 0, hp: 0, def: 0, spd: 0, crit: 0, pow: 0 }, parsed.stats || {})
+            stats: Object.assign({ atk: 0, hp: 0, def: 0, spd: 0, crit: 0, pow: 0 }, parsed.stats || {}),
+            seen: parsed.seen && typeof parsed.seen === 'object' ? parsed.seen : {},
+            prestige: Math.max(0, +parsed.prestige || 0),
+            bestRound: Math.max(0, +parsed.bestRound || 0),
+            bossKills: Math.max(0, +parsed.bossKills || 0)
           };
         }
       } catch (e) {}
@@ -1011,7 +1016,8 @@
         dungeonClears: {},
         inventory: [],
         xp: 0,
-        stats: { atk: 0, hp: 0, def: 0, spd: 0, crit: 0, pow: 0 }
+        stats: { atk: 0, hp: 0, def: 0, spd: 0, crit: 0, pow: 0 },
+        seen: {}, prestige: 0, bestRound: 0, bossKills: 0
       };
     }
 
@@ -1028,7 +1034,29 @@
     ];
     const HERO_MAX_LV = 9999, HSTAT_SOFT = 50;           // 레벨 제한 없음 / 능력치 50포인트까지는 전체 효과, 이후 포인트는 효과 50%
     const effPts = v => v <= HSTAT_SOFT ? v : HSTAT_SOFT + (v - HSTAT_SOFT) * 0.5;
-    const hb = id => effPts((progression.stats && progression.stats[id]) || 0) * HSTATS.find(x => x.id === id).per;
+    const hbRaw = id => effPts((progression.stats && progression.stats[id]) || 0) * HSTATS.find(x => x.id === id).per;
+    const seenCount = () => { const n = Object.keys(progression.seen || {}).length; progression._sn = n; return n; };
+    function codexBonus() {
+      const n = progression._sn != null ? progression._sn : seenCount();
+      return { n, atk: Math.min(10, n * 0.05), hp: Math.min(10, n * 0.05), pow: (n >= 50 ? 2 : 0) + (n >= 100 ? 3 : 0) + (n >= 200 ? 5 : 0) };
+    }
+    const prestigeBonus = () => { const p = progression.prestige || 0; return { atk: 4 * p, hp: 4 * p, pow: 3 * p }; };
+    const hb = id => {
+      let v = hbRaw(id);
+      if (id === 'atk' || id === 'hp' || id === 'pow') { v += codexBonus()[id] + prestigeBonus()[id]; }
+      return v;
+    };
+    function markSeen(tpl) {
+      if (!tpl || tpl.ultimate || tpl.slayer || tpl.immortal || !tpl.name) return;
+      if (!progression.seen) progression.seen = {};
+      if (progression.seen[tpl.name]) return;
+      progression.seen[tpl.name] = 1; seenCount();
+      const n = progression._sn;
+      try { saveProgression(); } catch (e) {}
+      if (typeof showToast === 'function' && state && state.running) {
+        showToast(`📖 새 유닛 발견! 도감 ${n}/200` + ([50, 100, 150, 200].includes(n) ? ' — 🎁 도감 보너스 구간 달성!' : ''));
+      }
+    }
     const xpNeed = L => Math.round(80 + 45 * L + 1.5 * L * L);
     function heroInfo() {
       let lv = 1, rest = progression.xp;
@@ -1042,7 +1070,7 @@
       return { total, spent, free: total - spent };
     }
     function gainXp(n, why) {
-      n = Math.round(n); if (n <= 0) return;
+      n = Math.round(n * (1 + 0.25 * (progression.prestige || 0))); if (n <= 0) return;
       const before = heroInfo().lv;
       progression.xp += n; state.xpGain = (state.xpGain || 0) + n;
       const after = heroInfo().lv;
@@ -1052,7 +1080,7 @@
     function renderHeroBadge() {
       const el = document.getElementById('heroLv'); if (!el) return;
       const h = heroInfo(), p = heroPoints();
-      el.textContent = `Lv.${h.lv}`;
+      el.textContent = `Lv.${h.lv}` + (progression.prestige ? ` ★${progression.prestige}` : '');
       document.getElementById('heroBar').style.width = Math.min(100, h.cur / h.need * 100) + '%';
       document.getElementById('heroXp').textContent = `${h.cur.toLocaleString()} / ${h.need.toLocaleString()} XP`;
       document.getElementById('heroBtn').textContent = p.free > 0 ? `💪 성장 (+${p.free})` : '💪 성장';
@@ -1068,18 +1096,32 @@
           const can = p.free > 0;
           return `<div class="gi" style="border-color:#475569"><div style="font-size:24px;width:30px;text-align:center">${st.e}</div>
             <div style="flex:1;min-width:0"><b style="font-size:13px">${st.n} <span style="color:#fde047">${v}pt</span></b>
-            <div style="font-size:10.5px;color:#94a3b8">+${hb(st.id).toFixed(1)}${st.u} (포인트당 +${st.per}${v >= HSTAT_SOFT ? ' → 50pt 초과분은 절반' : ''})</div></div>
+            <div style="font-size:10.5px;color:#94a3b8">+${hbRaw(st.id).toFixed(1)}${st.u} (포인트당 +${st.per}${v >= HSTAT_SOFT ? ' → 50pt 초과분은 절반' : ''})</div></div>
             <button class="gb" data-s="${st.id}" ${can ? '' : 'disabled'}>＋</button></div>`;
         }).join('');
         ov.innerHTML = `${GEAR_CSS}<div class="gbox"><h3>💪 영웅 성장</h3>
           <div style="text-align:center;font-size:12px;margin:6px 0;color:#cbd5e1">레벨 <b style="color:#fde047">${h.lv}</b> · 남은 포인트 <b style="color:#6ee7b7">${p.free}</b> / ${p.total}<br>
           <span style="color:#94a3b8">경험치는 라운드를 클리어할 때와 던전을 클리어할 때 쌓이고, 모든 판에 영구 적용됩니다. 10레벨마다 포인트 +2 보너스! 레벨 제한은 없습니다. 능력치는 50포인트를 넘으면 효과가 절반으로 줄어요.</span></div>
           ${rows}
+          ${(() => { const c = codexBonus(), pb = prestigeBonus(), p = progression.prestige || 0, ok = (progression.bestRound || 0) >= 50;
+            return `<div class="gi" style="border-color:#a78bfa;display:block"><b style="color:#c4b5fd;font-size:13px">📖 도감 ${c.n}/200</b>
+              <div style="font-size:10.5px;color:#94a3b8">유닛을 처음 소환할 때마다 등록 · 보너스: 공격 +${c.atk.toFixed(1)}% · 체력 +${c.hp.toFixed(1)}% · 스킬 +${c.pow}% (50/100/200종 달성 시 스킬 추가)</div></div>
+              <div class="gi" style="border-color:#f472b6;display:block"><b style="color:#f9a8d4;font-size:13px">🔄 환생 ★${p}</b>
+              <div style="font-size:10.5px;color:#94a3b8">환생 1회당: 공격·체력 +4% · 스킬 +3% · 경험치 +25% (영구) / 대신 몬스터 체력 +20%, 영웅 레벨·포인트 초기화<br>현재 보너스: 공격·체력 +${pb.atk}% · 스킬 +${pb.pow}%<br>조건: 한 판에서 50라운드 도달 (최고 기록 ${progression.bestRound || 0}R)</div>
+              <button class="gc" id="prestigeBtn" ${ok ? '' : 'disabled'} style="border-color:#f472b6">${ok ? '🔄 환생하기' : '🔒 50라운드 도달 필요'}</button></div>`; })()}
           <button class="gc" id="heroReset">포인트 초기화 (무료)</button>
           <button class="gc" id="heroClose">닫기</button></div>`;
         ov.querySelectorAll('.gb[data-s]').forEach(b => b.onclick = () => { progression.stats[b.dataset.s]++; saveProgression(); sfx.summon && sfx.summon(1); render(); });
         ov.querySelector('#heroReset').onclick = () => { for (const k in progression.stats) progression.stats[k] = 0; saveProgression(); render(); };
         ov.querySelector('#heroClose').onclick = close;
+        const pb = ov.querySelector('#prestigeBtn');
+        if (pb) pb.onclick = () => {
+          if ((progression.bestRound || 0) < 50) return;
+          if (!confirm('환생하면 영웅 레벨과 능력치 포인트가 초기화되고, 몬스터 체력이 +20% 더 강해집니다.\n대신 영구 보너스(공격·체력 +4%, 스킬 +3%, 경험치 +25%)를 얻습니다.\n환생할까요?')) return;
+          progression.prestige = (progression.prestige || 0) + 1;
+          progression.xp = 0; progression.stats = { atk: 0, hp: 0, def: 0, spd: 0, crit: 0, pow: 0 }; progression.bestRound = 0;
+          saveProgression(); sfx.fanfare(); showToast(`🔄 환생 ★${progression.prestige}! 영구 보너스를 얻었습니다`); render();
+        };
       };
       render(); document.body.appendChild(ov);
     }
@@ -1705,7 +1747,7 @@
     function getEnemyStats(round) {
       const diff = getDiff();
       // 후반으로 갈수록 체력이 더 가파르게 + 10라운드마다 단계 상승
-      const baseHp = (45 + Math.pow(round, 1.58) * 16) * (1 + round * 0.012) * (1 + Math.floor(round / 10) * 0.06) * 1.35 * 1.5 * 1.5 * Math.pow(1.12, round / 5);
+      const baseHp = (1 + 0.2 * (progression.prestige || 0)) * (45 + Math.pow(round, 1.58) * 16) * (1 + round * 0.012) * (1 + Math.floor(round / 10) * 0.06) * 1.35 * 1.5 * 1.5 * Math.pow(1.12, round / 5);
       const armor = (round > 160 ? 49 + Math.floor((round - 160) * 0.6) : Math.max(0, Math.floor((round - 20) * 0.35))) + (config.mode === 'tower' ? 15 : 0);
       const shield = round > 136 ? Math.floor(baseHp * 0.25) : 0;
 
@@ -1785,6 +1827,77 @@
       });
     }
 
+    // ---- 보스 라운드 (10라운드마다) --------------------------------------------------
+    const BOSSES = [
+      { name: '철갑 거신',   icon: '🗿', color: '#94a3b8', kinds: ['stomp', 'stomp', 'summon'] },
+      { name: '독안개 여왕', icon: '🦂', color: '#22c55e', kinds: ['summon', 'bolt', 'summon'] },
+      { name: '번개 군주',   icon: '⚡', color: '#38bdf8', kinds: ['bolt', 'bolt', 'stomp'] },
+      { name: '화염 용',     icon: '🐲', color: '#f97316', kinds: ['stomp', 'summon', 'bolt'] },
+      { name: '심연의 왕',   icon: '👁️', color: '#a855f7', kinds: ['bolt', 'stomp', 'summon', 'bolt'] }
+    ];
+    function spawnLaneBoss(r) {
+      const n0 = state.enemies.length;
+      spawnEnemy(0, 1, 0);
+      const en = state.enemies[state.enemies.length - 1];
+      if (!en || state.enemies.length === n0) return;
+      const st = getEnemyStats(r), bi = (Math.floor(r / 10) - 1) % BOSSES.length;
+      const mul = 14 + r * 0.18;
+      en.hp = en.maxHp = Math.round(st.maxHp * mul);
+      en.speed = st.speed * 0.55; en.isBoss = true; en.isLaneBoss = true; en.bossIdx = bi; en.attacker = false;
+      en.isFruit = false; en.pi = 0; en.cd1 = 3.5; en.spdMul = 1;
+      state.roundTimer += 20; state.maxRoundTimer += 20;
+      setTimeout(() => { if (state.running) { showToast(`👑 보스 등장! ${BOSSES[bi].icon} ${BOSSES[bi].name} — 처치하면 장비 확정 보상`); sfx.fanfare(); } }, 600);
+    }
+    function bossTick(en, dt) {
+      const B = BOSSES[en.bossIdx];
+      if (!en.enraged && en.hp < en.maxHp * 0.3) { en.enraged = true; en.spdMul *= 1.35; showToast(`🔥 ${B.name} 격노! 공격이 빨라집니다`); sfx.skill(6); }
+      en.cd1 -= dt;
+      if (en.cd1 > 0) return;
+      en.cd1 = (en.enraged ? 3.0 : 4.6);
+      const kind = B.kinds[en.pi++ % B.kinds.length], atk = enemyAtkDmg(state.round);
+      if (kind === 'stomp') {
+        state.enemyShots.push({ kind: 'ring', x: en.x, y: en.y, r: 130, life: 0.5, max: 0.5, rgb: hexToRgb(B.color) });
+        for (const u of state.units.slice()) if (Math.hypot(u.x - en.x, u.y - en.y) <= 130) damageUnit(u, atk * 3.2);
+        sfx.blast();
+      } else if (kind === 'bolt') {
+        const t = state.units.slice().sort(() => Math.random() - 0.5).slice(0, 3);
+        for (const u of t) {
+          if (state.enemyShots.length < 60) state.enemyShots.push({ kind: 'bolt', x: en.x, y: en.y, tx: u.x, ty: u.y, life: 0.25, max: 0.25 });
+          damageUnit(u, atk * 2.6);
+        }
+        sfx.skill(4);
+      } else {
+        const P = arena.pathLen, d0 = (arena.cum[en.wpIdx] || 0) + 1;
+        for (let i = 0; i < 4; i++) spawnEnemy(i, 1, Math.max(1, (d0 - 8 - i * 16 + P) % P));
+        showToast(`${B.icon} ${B.name}이(가) 졸개를 불렀습니다!`);
+      }
+    }
+    function addInventory(items) {
+      for (const it of items) progression.inventory.push(it);
+      if (progression.inventory.length > 80) {
+        const keep = progression.inventory.filter(it => it.eq === null || state.units.some(u => u.uid === it.eq));
+        let rest = progression.inventory.filter(it => !keep.includes(it)).sort((a, b) => RARITY.findIndex(r => r.id === b.rarity) - RARITY.findIndex(r => r.id === a.rarity));
+        progression.inventory = keep.concat(rest).slice(0, 80);
+      }
+    }
+    function onBossKilled(en) {
+      const r = state.round, lvl = Math.min(12, Math.ceil(r / 10));
+      progression.bossKills = (progression.bossKills || 0) + 1;
+      state.bossKilledRound = r;
+      state.ult = Math.min(100, (state.ult || 0) + 30);
+      const items = [];
+      for (let i = 0; i < 2; i++) items.push(makeGear(['weapon', 'armor', 'acc'][Math.floor(Math.random() * 3)], Math.max(1, rollRarity(2 + Math.floor(r / 25))), lvl));
+      addInventory(items);
+      state.minerals += 8 + Math.floor(r / 5);
+      ELEM_KEYS.slice().sort(() => Math.random() - 0.5).slice(0, 2).forEach(k => { state.shards[k] = (state.shards[k] || 0) + 2; });
+      progression.shards = { ...state.shards };
+      gainXp(30 + r * 2.5);
+      saveProgression();
+      state.effects.push({ kind: 'pillar', x: en.x, y: en.y, r: 90, color: '#fde047', life: 0.9, maxLife: 0.9 });
+      state.enemyShots.push({ kind: 'ring', x: en.x, y: en.y, r: 220, life: 0.8, max: 0.8, rgb: hexToRgb('#fde047') });
+      sfx.fanfare();
+      showToast(`🏆 보스 처치! ${items.map(i => `[${(RARITY.find(x => x.id === i.rarity) || {}).name}] ${i.name}`).join(', ')} 획득 · 광물 +${8 + Math.floor(r / 5)} · 파편 +2×2`);
+    }
     const ROUND_EVENTS = [
       { id: 'gold',  icon: '💰', name: '황금 라운드', desc: '몬스터가 황금빛! SP 3배 + 광물 자주 드랍', cnt: 1,   hp: 1,   spd: 1,    spMul: 3, killMin: 0.35 },
       { id: 'rush',  icon: '🌪️', name: '질주 라운드', desc: '몬스터가 훨씬 빠르고 많이 나옵니다', cnt: 1.3, hp: 0.8, spd: 1.5,  spMul: 2, killMin: 0.2 },
@@ -1835,6 +1948,7 @@
       state.maxRoundTimer = dur;
       state.roundTimer = dur;
       state.dropLimit = 0;
+      if (r % 10 === 0 && config.mode !== 'tower') spawnLaneBoss(r);
       if (r % 5 === 0 && config.mode !== 'tower') {
         state.keys += 1;
         showToast('🗝️ 던전 열쇠 +1 (🏰 던전 버튼)');
@@ -1992,6 +2106,8 @@
         if (idx !== -1) {
           state.enemies.splice(idx, 1);
           state.kills++;
+          state.ult = Math.min(100, (state.ult || 0) + 1);
+          if (en.isLaneBoss) onBossKilled(en);
           killJuice(en);
           if (state.evt) {
             state.sp += Math.round(Math.max(3, getDiff().coef / 55) * (state.evt.spMul - 1));
@@ -2027,7 +2143,7 @@
 
           if (state.kills % step === 0) state.minerals += 1;
           if (state.round >= 10 && Math.random() < 0.04) state.minerals += 1;
-          if (state.relics.includes('magnet') && Math.random() < 0.08) state.minerals += 1;
+          if (state.relics.includes('magnet') && Math.random() < ((state.syn || []).includes('rich') ? 0.16 : 0.08)) state.minerals += 1;
         }
       }
     }
@@ -2127,6 +2243,7 @@
     const UNIT_BASE_HP = { low: 150, mid: 260, high: 420, top: 700, hidden: 1100 };
     function enemyAtkDmg(round) { return (5 + round * 0.75) * 1.2 * 1.5 * 1.3 * Math.pow(1.07, round / 5); }
     function createUnitInstance(template, x, y) {
+      markSeen(template);
       const hpMax = Math.round((UNIT_BASE_HP[template.tierId] || 150) * (1 + (state.round || 1) * 0.04) * (template.immortal ? 6 : (template.slayer ? 4 : (template.ultimate ? 3 : 1))) * (1 + state.perk.hp / 100) * (1 + hb('hp') / 100));
       return {
         hp: hpMax,
@@ -2336,23 +2453,51 @@
       { icon: '❤️', name: '생명의 축복', desc: '라이프 +3', fn: () => { state.lives += 3; } },
       { icon: '💥', name: '연쇄 폭약', desc: '[유물] 폭발·범위 공격 범위 +25%', rid: 'blast', fn: () => { state.perk.blast += 25; } },
       { icon: '🧲', name: '광물 자석', desc: '[유물] 몬스터 처치 시 가끔 광물 +1', rid: 'magnet', fn: () => {} },
+      { icon: '🗡️', name: '검사의 인장', desc: '[유물] 공격력 +8%', rid: 'sword', fn: () => { state.perk.atk += 8; } },
+      { icon: '🌪️', name: '바람의 인장', desc: '[유물] 공격속도 +8%', rid: 'wing', fn: () => { state.perk.aspd += 8; } },
+      { icon: '🦅', name: '매의 눈', desc: '[유물] 치명타 확률 +5%', rid: 'eye', fn: () => { state.perk.cri += 5; } },
+      { icon: '🫀', name: '심장의 인장', desc: '[유물] 유닛 체력 +15%', rid: 'heart', fn: () => { state.perk.hp += 15; for (const u of state.units) { u.baseMaxHp = Math.round(u.baseMaxHp * 1.15); u.maxHp = Math.round(u.maxHp * 1.15); u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.15); } } },
+      { icon: '🔮', name: '마력의 보석', desc: '[유물] 스킬 피해 +15%', rid: 'gem', fn: () => { state.perk.skill += 15; } },
       { icon: '🔑', name: '마스터 키', desc: '[릴 유물] 릴에서 한 번에 최대 3칸 고정', rid: 'key', reel: true, fn: () => {} },
       { icon: '🍀', name: '네잎클로버', desc: '[릴 유물] 와일드 🃏가 훨씬 자주 나옴', rid: 'clover', reel: true, fn: () => {} },
       { icon: '🐷', name: '돼지저금통', desc: '[릴 유물] 금화 💰 보상 2배', rid: 'piggy', reel: true, fn: () => {} },
       { icon: '⭐', name: '별가루', desc: '[릴 유물] 릴 소환 결과가 30% 확률로 한 등급 상승', rid: 'dust', reel: true, fn: () => {} },
       { icon: '🎚️', name: '여분의 레버', desc: '[릴 유물] 소환마다 첫 재돌림 무료', rid: 'lever', reel: true, fn: () => {} }
     ];
+    const SYNS = [
+      { id: 'wreck', icon: '💥', name: '파괴자', need: ['sword', 'blast'], desc: '공격력 +10% · 폭발 범위 +15%', fn: () => { state.perk.atk += 10; state.perk.blast += 15; } },
+      { id: 'storm', icon: '🌪️', name: '폭풍', need: ['wing', 'eye'], desc: '공격속도 +10% · 치명타 +6%', fn: () => { state.perk.aspd += 10; state.perk.cri += 6; } },
+      { id: 'wall',  icon: '🛡️', name: '철벽', need: ['heart', 'gem'], desc: '유닛 체력 +15% · 스킬 +15%', fn: () => { state.perk.skill += 15; state.perk.hp += 15; for (const u of state.units) { u.baseMaxHp = Math.round(u.baseMaxHp * 1.15); u.maxHp = Math.round(u.maxHp * 1.15); u.hp = u.maxHp; } } },
+      { id: 'rich',  icon: '💰', name: '대부호', need: ['magnet', 'gem'], desc: '광물 +25 · 처치 광물 드랍 2배', fn: () => { state.minerals += 25; } },
+      { id: 'five',  icon: '🌟', name: '오행', need: ['sword', 'wing', 'eye', 'heart', 'gem'], desc: '공격·공속·치명·스킬 +10% 추가', fn: () => { state.perk.atk += 10; state.perk.aspd += 10; state.perk.cri += 10; state.perk.skill += 10; } },
+      { id: 'jackpot', icon: '🎰', name: '잭팟', need: ['piggy', 'clover', 'dust'], desc: '릴 금화 보상 +50%', fn: () => {} }
+    ];
+    function checkSynergies() {
+      if (!state.syn) state.syn = [];
+      for (const sy of SYNS) {
+        if (state.syn.includes(sy.id) || !sy.need.every(r => state.relics.includes(r))) continue;
+        state.syn.push(sy.id); sy.fn();
+        sfx.fanfare(); showToast(`🔗 시너지 발동! ${sy.icon} ${sy.name} — ${sy.desc}`);
+      }
+    }
+    function synHint(rid) {
+      return SYNS.filter(sy => sy.need.includes(rid)).map(sy => {
+        const have = sy.need.filter(r => state.relics.includes(r) || r === rid).length;
+        return `<span style="color:${have === sy.need.length ? '#6ee7b7' : '#a5b4fc'}">🔗${sy.name} ${have}/${sy.need.length}</span>`;
+      }).join(' ');
+    }
     function openPerkWindow() {
       if (!state.running || document.getElementById('perkWin')) return;
       state.paused = true;
-      const picks = PERKS.filter(pk => (!pk.reel || config.reel) && !(pk.rid && state.relics.includes(pk.rid))).sort(() => Math.random() - 0.5).slice(0, 3);
+      const bossBonus = state.bossKilledRound === state.round ? 1 : 0;
+      const picks = PERKS.filter(pk => (!pk.reel || config.reel) && !(pk.rid && state.relics.includes(pk.rid))).sort(() => Math.random() - 0.5).slice(0, 3 + bossBonus);
       const ov = document.createElement('div'); ov.id = 'perkWin'; ov.className = 'gwin';
       ov.style.zIndex = 87;
       ov.innerHTML = `${GEAR_CSS}<div class="gbox" style="border-color:rgba(253,224,71,.6)"><h3 style="color:#fde047">🎴 ${state.round}R 돌파! 보너스 선택</h3>
         <div style="font-size:11px;text-align:center;color:#cbd5e1;margin:4px 0 8px">이번 판 동안 유지되는 강화를 하나 고르세요</div>
-        ${picks.map((pk, i) => `<div class="gi" style="border-color:#fde047"><div style="font-size:26px;width:34px;text-align:center">${pk.icon}</div><div style="flex:1"><b style="font-size:13px;color:#fde047">${pk.name}</b><div style="font-size:11px;color:#94a3b8">${pk.desc}</div></div><button class="gb" data-i="${i}" style="background:#f59e0b;color:#1c1917">선택</button></div>`).join('')}</div>`;
+        ${picks.map((pk, i) => `<div class="gi" style="border-color:#fde047"><div style="font-size:26px;width:34px;text-align:center">${pk.icon}</div><div style="flex:1"><b style="font-size:13px;color:#fde047">${pk.name}</b><div style="font-size:11px;color:#94a3b8">${pk.desc}</div>${pk.rid ? `<div style="font-size:10px">${synHint(pk.rid)}</div>` : ''}</div><button class="gb" data-i="${i}" style="background:#f59e0b;color:#1c1917">선택</button></div>`).join('')}</div>`;
       ov.querySelectorAll('.gb').forEach(b => b.onclick = () => {
-        const pk = picks[+b.dataset.i]; pk.fn(); if (pk.rid) state.relics.push(pk.rid);
+        const pk = picks[+b.dataset.i]; pk.fn(); if (pk.rid) { state.relics.push(pk.rid); checkSynergies(); }
         showToast(`${pk.icon} ${pk.name} 획득!`);
         ov.remove(); state.paused = false; updateHud(); updateInspector();
       });
@@ -2586,7 +2731,7 @@
         tier = TIER_ORDER[Math.min(4, TIER_ORDER.indexOf(tier) + up)];
         note += `${n}개 일치` + (up ? ` (+${up}등급)` : '');
       }
-      let gain = coin * (state.relics.includes('piggy') ? 2 : 1);
+      let gain = coin * (state.relics.includes('piggy') ? 2 : 1) * ((state.syn || []).includes('jackpot') ? 1.5 : 1);
       for (const L of REEL_LINES) if (L.every(i => g[i] === 'coin')) { gain += 6; break; }
       g.forEach((s, i) => { if (s === 'coin') hit.add(i); });
       return { tier, note, gain, hit: [...hit] };
@@ -3015,6 +3160,44 @@
       }
     }
 
+    function castMeteor(x, y) {
+      const apMult = (1 + state.spLevels.ap * 0.10) * (1 + state.perk.skill / 100) * (1 + hb('pow') / 100);
+      const dmg = Math.round((260 + state.round * 50) * apMult);
+      state.ult = 0; state.aiming = false;
+      for (let i = 0; i < 8; i++) {
+        const a = Math.random() * Math.PI * 2, rr = i === 0 ? 0 : 25 + Math.random() * 75;
+        state.meteors.push({ t: 0.35 + 0.12 * i, x: x + Math.cos(a) * rr, y: y + Math.sin(a) * rr, dmg });
+      }
+      showToast('☄️ 별빛 유성우!'); sfx.skill(6);
+    }
+    function stepMeteors(dt) {
+      if (!state.meteors) return;
+      for (let i = state.meteors.length - 1; i >= 0; i--) {
+        const m = state.meteors[i];
+        m.t -= dt;
+        if (m.t > 0) continue;
+        state.meteors.splice(i, 1);
+        state.effects.push({ kind: 'pillar', x: m.x, y: m.y, r: 70, color: '#fb923c', life: 0.5, maxLife: 0.5 });
+        state.effects.push({ kind: 'ring', x: m.x, y: m.y, r: 80, color: '#fde047', life: 0.4, maxLife: 0.4 });
+        for (const en of state.enemies.slice()) if (!(en.falling > 0) && !en.isDungeon && Math.hypot(en.x - m.x, en.y - m.y) <= 80) damageEnemy(en, m.dmg, true, 0.2, '#fb923c');
+        sfx.blast();
+      }
+    }
+    function drawAim() {
+      if (!state.running) return;
+      if (state.meteors) for (const m of state.meteors) {
+        ctx.save(); ctx.strokeStyle = 'rgba(248,113,113,0.85)'; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.arc(m.x, m.y, 80 * Math.max(0.35, 1 - m.t * 1.2) , 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+      }
+      if (state.aiming && state.aimPos) {
+        const p = state.aimPos, t = performance.now() / 300;
+        ctx.save(); ctx.strokeStyle = '#f87171'; ctx.lineWidth = 2.5; ctx.setLineDash([8, 6]);
+        ctx.beginPath(); ctx.arc(p.x, p.y, 105 + Math.sin(t) * 4, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]); ctx.beginPath(); ctx.moveTo(p.x - 14, p.y); ctx.lineTo(p.x + 14, p.y); ctx.moveTo(p.x, p.y - 14); ctx.lineTo(p.x, p.y + 14); ctx.stroke();
+        ctx.fillStyle = 'rgba(248,113,113,0.12)'; ctx.beginPath(); ctx.arc(p.x, p.y, 105, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+    }
     function castUltimate(tier) {
       sfx.unlock();
       const costs = { 1: 25, 2: 50, 3: 85 };
@@ -3390,6 +3573,7 @@
         en.age += simDt;
 
         if (en.isDungeon) { updateDungeon(en, simDt); continue; }
+        if (en.isLaneBoss) bossTick(en, simDt);
         if (en.isDropper) { updateDropper(en, simDt); continue; }
         if (en.attacker) {
           en.atkCd -= simDt;
@@ -3566,6 +3750,7 @@
       }
 
       state.roundTimer -= simDt;
+      stepMeteors(simDt);
       updateDungeonState();
       const allDone = state.spawnQueue === 0 && !state.enemies.some(e => !e.isDungeon);
       if (allDone || state.roundTimer <= 0) {
@@ -3575,7 +3760,8 @@
         }
         const leaked = state.enemies.filter(e => !e.isDropper && !e.isDungeon).length + state.spawnQueue;
         if (leaked > 0 && state.lives > 0) {
-          const loss = hasSub('SD') ? state.lives : Math.min(state.lives, Math.ceil(leaked / 4));
+          const bossLeak = state.enemies.some(e => e.isLaneBoss) ? 3 : 0;
+          const loss = hasSub('SD') ? state.lives : Math.min(state.lives, Math.ceil(leaked / 4) + bossLeak);
           state.lives -= loss;
           state.enemies = state.enemies.filter(e => e.isDungeon);
           state.spawnQueue = 0;
@@ -3634,6 +3820,8 @@
           }
         }
 
+        progression.bestRound = Math.max(progression.bestRound || 0, state.round);
+        state.ult = Math.min(100, (state.ult || 0) + 8);
         gainXp((6 + state.round * 1.5) * (1 + DIFFICULTIES.findIndex(d => d.id === config.diffId) * 0.12));
 
         if (state.round % sectionSpan === 0) {
@@ -4175,7 +4363,7 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.globalAlpha = 1;
       ctx.drawImage(bgCache, 0, 0, w, h);
-      drawZones(); drawPortals(); drawSelection(); drawEnemyShots(); drawEffects();
+      drawZones(); drawPortals(); drawSelection(); drawEnemyShots(); drawEffects(); drawAim();
       ctx = main;
       // 2) 원근 변환해서 화면에 붙임
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -4236,6 +4424,7 @@
       ctx.drawImage(bgCache, 0, 0, w, h);
       drawZones();
       drawPortals();
+      drawAim();
       drawLotteryShrine();
       drawSelection();
       for (const u of state.units) drawFreeformUnit(u);
@@ -4652,9 +4841,40 @@
       ctx.restore();
     }
 
+    function drawLaneBoss(en) {
+      const B = BOSSES[en.bossIdx], r = 22, tt = performance.now() / 1000;
+      const lift = v25On() ? 6 + Math.abs(Math.sin(tt * 3)) * 3 : 0;
+      ctx.save();
+      ctx.fillStyle = 'rgba(2,6,23,0.6)'; ctx.beginPath(); ctx.ellipse(en.x + 4, en.y + 10, r * 1.1, r * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.translate(0, -lift);
+      const g = ctx.createRadialGradient(en.x, en.y, 2, en.x, en.y, r * 2.4);
+      g.addColorStop(0, B.color + '88'); g.addColorStop(1, B.color + '00');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(en.x, en.y, r * 2.4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = en.hitFlash > 0 ? '#fff' : '#1e1b2e'; ctx.strokeStyle = en.enraged ? '#ef4444' : B.color; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(en.x, en.y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = B.color;
+      for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 + tt * 0.5; ctx.beginPath(); ctx.moveTo(en.x + Math.cos(a - 0.12) * r, en.y + Math.sin(a - 0.12) * r); ctx.lineTo(en.x + Math.cos(a) * (r + 9), en.y + Math.sin(a) * (r + 9)); ctx.lineTo(en.x + Math.cos(a + 0.12) * r, en.y + Math.sin(a + 0.12) * r); ctx.fill(); }
+      if (v25On()) {
+        const sg = ctx.createRadialGradient(en.x - r * 0.35, en.y - r * 0.45, 2, en.x, en.y, r * 1.05);
+        sg.addColorStop(0, 'rgba(255,255,255,0.4)'); sg.addColorStop(0.5, 'rgba(255,255,255,0)'); sg.addColorStop(1, 'rgba(0,0,0,0.4)');
+        ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(en.x, en.y, r, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.font = '26px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff';
+      ctx.fillText(B.icon, en.x, en.y + 1);
+      ctx.fillStyle = '#fde047'; ctx.beginPath(); const cy0 = en.y - r - 20;
+      ctx.moveTo(en.x - 10, cy0 + 9); ctx.lineTo(en.x - 10, cy0); ctx.lineTo(en.x - 5, cy0 + 5); ctx.lineTo(en.x, cy0 - 3); ctx.lineTo(en.x + 5, cy0 + 5); ctx.lineTo(en.x + 10, cy0); ctx.lineTo(en.x + 10, cy0 + 9); ctx.closePath(); ctx.fill();
+      const pct = Math.max(0, en.hp / en.maxHp);
+      ctx.fillStyle = '#090d16'; ctx.fillRect(en.x - 34, en.y - r - 12, 68, 8);
+      ctx.fillStyle = en.enraged ? '#ef4444' : B.color; ctx.fillRect(en.x - 34, en.y - r - 12, 68 * pct, 8);
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.strokeRect(en.x - 34, en.y - r - 12, 68, 8);
+      ctx.font = '800 9px Inter, sans-serif'; ctx.fillStyle = '#fde047'; ctx.textBaseline = 'alphabetic';
+      ctx.fillText(`${B.name}`, en.x, en.y + r + 16);
+      ctx.restore();
+    }
     function drawEnemyEntity(en) {
       if (en.isDungeon) { drawDungeonEnt(en); return; }
       if (en.isDropper) { drawDropper(en); return; }
+      if (en.isLaneBoss) { drawLaneBoss(en); return; }
       const r = 10;
       ctx.save();
       ctx.fillStyle = 'rgba(2, 6, 23, 0.55)';
@@ -4715,6 +4935,7 @@
       const sp0 = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
       const px = sp0.x;
       const py = sp0.y;
+      if (state.aiming) { castMeteor(Math.max(0, Math.min(arena.w, px)), Math.max(0, Math.min(arena.h, py))); return; }
 
       for (let i = state.units.length - 1; i >= 0; i--) {
         const u = state.units[i];
@@ -4758,6 +4979,7 @@
     }, { passive: false });
 
     canvas.addEventListener('pointermove', (e) => {
+      if (state.aiming) { const rc = canvas.getBoundingClientRect(); state.aimPos = screenToWorld(e.clientX - rc.left, e.clientY - rc.top); }
       if (state.camDrag) {
         CAM.yaw = state.camDrag.yaw + (e.clientX - state.camDrag.x) * 0.012;
         CAM.pitch = Math.max(0.5, Math.min(1.45, state.camDrag.pitch + (e.clientY - state.camDrag.y) * 0.006));
@@ -5012,7 +5234,7 @@
       state.sparks = [];
       state.xpGain = 0;
       state.perk = { atk: 0, aspd: 0, cri: 0, hp: 0, skill: 0, blast: 0 };
-      state.relics = [];
+      state.relics = []; state.syn = []; state.ult = 0; state.aiming = false; state.aimPos = null; state.meteors = []; state.bossKilledRound = 0;
       state.freeDraws = 0; state.drawCount = 0; state.slayerBuilt = 0; state.evt = null;
       state.floatTexts = [];
 
@@ -5449,6 +5671,33 @@
       requestAnimationFrame(mainLoop);
     }
 
+    (function addUltButton() {
+      const holder = document.getElementById('arenaContainer');
+      const btn = document.createElement('button');
+      btn.id = 'ultBtn';
+      btn.className = 'absolute right-2 bottom-2 z-20 w-14 h-14 rounded-full text-2xl active:scale-90 flex items-center justify-center';
+      btn.style.display = 'none';
+      btn.style.border = '2px solid rgba(251,146,60,.8)';
+      btn.innerHTML = '<span style="display:block;width:44px;height:44px;border-radius:50%;background:#0f172a;line-height:44px">☄️</span>';
+      btn.addEventListener('pointerdown', e => e.stopPropagation());
+      btn.addEventListener('click', () => {
+        sfx.unlock();
+        if (!state.running) return;
+        if ((state.ult || 0) < 100) { showToast(`☄️ 필살 게이지 ${Math.floor(state.ult || 0)}% — 처치할수록 차오릅니다`); return; }
+        state.aiming = !state.aiming; state.aimPos = state.aimPos || { x: arena.w / 2, y: arena.h / 2 };
+        showToast(state.aiming ? '🎯 유성우를 떨어뜨릴 곳을 터치하세요 (☄️ 다시 누르면 취소)' : '취소');
+      });
+      holder.appendChild(btn);
+      setInterval(() => {
+        const on = state.running;
+        btn.style.display = on ? 'flex' : 'none';
+        if (!on) return;
+        const p = Math.min(100, state.ult || 0);
+        btn.style.background = `conic-gradient(${p >= 100 ? '#fbbf24' : '#fb923c'} ${p * 3.6}deg, #1e293b 0)`;
+        btn.style.boxShadow = p >= 100 ? '0 0 14px #fbbf24' : 'none';
+        btn.classList.toggle('animate-pulse', p >= 100);
+      }, 150);
+    })();
     (function addBankButton() {
       const holder = document.getElementById('arenaContainer');
       const btn = document.createElement('button');
