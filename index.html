@@ -13,6 +13,7 @@
   
   
   
+  
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#070a12" />
@@ -4684,9 +4685,19 @@
       b.globalCompositeOperation = 'source-over';
       const EXT = 5, step = 1.25;
       const hop = (u.skillFlash > 0 ? Math.min(0.45, u.skillFlash) * 30 : 0) + (u.recoil || 0) * 2.5;
-      const x0 = ux - half, y0 = uy - half - hop;
+      // 입체 움직임: 숨쉬기 · 공격 시 앞으로 돌진/기울어짐 · 점프 시 늘어났다 눌림
+      const tt = performance.now() / 1000, ph = (Math.abs(u.uid) % 7), rc = u.recoil || 0;
+      const breath = Math.sin(tt * 2.2 + ph) * 0.028, hj = Math.min(1, hop / 30);
+      const lunge = rc * 4.5, dx = Math.cos(u.angle) * lunge, dy = Math.sin(u.angle) * lunge * 0.6;
+      const lean = Math.cos(u.angle) * rc * 0.16 + Math.sin(tt * 1.4 + ph) * 0.02;
+      const sx = 1 - hj * 0.1 - breath * 0.6 + rc * 0.04, sy = 1 + hj * 0.14 + breath - rc * 0.05;
+      ctx.save();
+      ctx.translate(ux + dx, uy + 8 + dy - hop);
+      ctx.transform(sx, 0, lean, sy, 0, 0);
+      const x0 = -half, y0 = -half - 8;
       for (let i = 0; i < EXT; i++) ctx.drawImage(SPR.b, x0, y0 - i * step, S, S);
       ctx.drawImage(SPR.a, x0, y0 - EXT * step, S, S);
+      ctx.restore();
     }
     function drawFreeformUnit(u) {
       const r = (u.ultimate || u.slayer) ? (u.elem === 'final' ? 25 : (u.immortal ? 23 : 21)) : (u.tierId === 'hidden' ? 16 : (u.tierId === 'top' ? 14.5 : 13));
