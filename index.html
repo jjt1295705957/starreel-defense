@@ -17,6 +17,7 @@
   
   
   
+  
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#070a12" />
@@ -668,6 +669,11 @@
         const f = 420 + rankIdx * 80;
         this.tone({ f1: f, type: 'triangle', dur: 0.07, vol: 0.18 });
         this.tone({ f1: f * 1.35, type: 'triangle', dur: 0.10, vol: 0.20, delay: 0.055 });
+      }
+      roar() {
+        this.tone({ f1: 150, f2: 55, type: 'sawtooth', dur: 0.95, vol: 0.28 });
+        this.tone({ f1: 98, f2: 40, type: 'square', dur: 0.85, vol: 0.16, delay: 0.05 });
+        this.tone({ f1: 640, f2: 190, type: 'sawtooth', dur: 0.55, vol: 0.08, delay: 0.1 });
       }
       blast() {
         if (!this.can('blast', 80)) return;
@@ -1833,11 +1839,11 @@
 
     // ---- 보스 라운드 (10라운드마다) --------------------------------------------------
     const BOSSES = [
-      { name: '용암 마왕',   icon: '🐲', color: '#f97316', kinds: ['stomp', 'bolt', 'summon'], img: 'lava', ih: 92, ember: '249,115,22', hv: 3 },
-      { name: '철갑 거신',   icon: '🗿', color: '#fb923c', kinds: ['stomp', 'stomp', 'summon'], img: 'golem', ih: 92, ember: '251,146,60', hv: 0.5 },
-      { name: '독안개 여왕', icon: '🦂', color: '#84cc16', kinds: ['summon', 'bolt', 'summon'], img: 'queen', ih: 100, ember: '163,230,53', hv: 6 },
-      { name: '번개 군주',   icon: '⚡', color: '#38bdf8', kinds: ['bolt', 'bolt', 'stomp'], img: 'lightning', ih: 100, ember: '125,211,252', hv: 5 },
-      { name: '심연의 왕',   icon: '👁️', color: '#a855f7', kinds: ['bolt', 'stomp', 'summon', 'bolt'], img: 'abyss', ih: 96, ember: '167,139,250', hv: 2 }
+      { name: '용암 마왕',   icon: '🐲', color: '#f97316', kinds: ['swing', 'bolt', 'stomp', 'summon'], img: 'lava', ih: 92, ember: '249,115,22', hv: 3 },
+      { name: '철갑 거신',   icon: '🗿', color: '#fb923c', kinds: ['swing', 'stomp', 'swing', 'summon'], img: 'golem', ih: 92, ember: '251,146,60', hv: 0.5 },
+      { name: '독안개 여왕', icon: '🦂', color: '#84cc16', kinds: ['summon', 'bolt', 'swing', 'bolt'], img: 'queen', ih: 100, ember: '163,230,53', hv: 6 },
+      { name: '번개 군주',   icon: '⚡', color: '#38bdf8', kinds: ['bolt', 'swing', 'bolt', 'stomp'], img: 'lightning', ih: 100, ember: '125,211,252', hv: 5 },
+      { name: '심연의 왕',   icon: '👁️', color: '#a855f7', kinds: ['swing', 'bolt', 'summon', 'stomp'], img: 'abyss', ih: 96, ember: '167,139,250', hv: 2 }
     ];
     const BOSS_IMGS = {};
     function loadBossImg(k, b64) { const im = new Image(); im.src = 'data:image/webp;base64,' + b64; BOSS_IMGS[k] = im; }
@@ -1855,20 +1861,45 @@
       const mul = 14 + r * 0.18;
       en.hp = en.maxHp = Math.round(st.maxHp * mul);
       en.speed = st.speed * 0.55; en.isBoss = true; en.isLaneBoss = true; en.bossIdx = bi; en.attacker = false;
-      en.isFruit = false; en.pi = 0; en.cd1 = 3.5; en.spdMul = 1;
+      en.isFruit = false; en.pi = 0; en.cd1 = 5.5; en.spdMul = 1;
+      en.anim = { type: 'intro', t: 0, dur: 2.2 }; en.freeze = 2.2;
+      state.bossBanner = { name: BOSSES[bi].name, color: BOSSES[bi].color, t0: performance.now() };
+      state.effects.push({ kind: 'ring', x: en.x, y: en.y, r: 150, color: BOSSES[bi].color, life: 0.9, maxLife: 0.9 });
+      state.enemyShots.push({ kind: 'ring', x: en.x, y: en.y, r: 170, life: 0.9, max: 0.9, rgb: hexToRgb(BOSSES[bi].color) });
       state.roundTimer += 20; state.maxRoundTimer += 20;
-      setTimeout(() => { if (state.running) { showToast(`👑 보스 등장! ${BOSSES[bi].icon} ${BOSSES[bi].name} — 처치하면 장비 확정 보상`); sfx.fanfare(); } }, 600);
+      setTimeout(() => { if (state.running) { showToast(`👑 보스 등장! ${BOSSES[bi].icon} ${BOSSES[bi].name} — 처치하면 장비 확정 보상`); sfx.roar(); if (state.floatTexts.length < 22) state.floatTexts.push({ x: en.x, y: en.y - 50, text: '크아아아앙!!', color: BOSSES[bi].color, life: 1.4 }); } }, 500);
     }
     function bossTick(en, dt) {
       const B = BOSSES[en.bossIdx];
-      if (!en.enraged && en.hp < en.maxHp * 0.3) { en.enraged = true; en.spdMul *= 1.35; showToast(`🔥 ${B.name} 격노! 공격이 빨라집니다`); sfx.skill(6); }
+      if (en.anim) { en.anim.t += dt; if (en.anim.t >= en.anim.dur) en.anim = null; }
+      if (en.freeze > 0) en.freeze -= dt;
+      if (en.pend) { en.pend.t -= dt; if (en.pend.t <= 0) { const k = en.pend.kind; en.pend = null; bossExec(en, B, k); } return; }
+      if (en.anim && en.anim.type === 'intro') return;
+      if (!en.enraged && en.hp < en.maxHp * 0.3) {
+        en.enraged = true; en.spdMul *= 1.35; showToast(`🔥 ${B.name} 격노! 공격이 빨라집니다`); sfx.roar();
+        en.anim = { type: 'roar', t: 0, dur: 1.1 }; en.freeze = 1.0;
+        if (state.floatTexts.length < 22) state.floatTexts.push({ x: en.x, y: en.y - 50, text: '크아아앙!!', color: '#ef4444', life: 1.0 });
+        return;
+      }
       en.cd1 -= dt;
       if (en.cd1 > 0) return;
       en.cd1 = (en.enraged ? 3.0 : 4.6);
-      const kind = B.kinds[en.pi++ % B.kinds.length], atk = enemyAtkDmg(state.round);
-      if (kind === 'stomp') {
-        state.enemyShots.push({ kind: 'ring', x: en.x, y: en.y, r: 130, life: 0.5, max: 0.5, rgb: hexToRgb(B.color) });
-        for (const u of state.units.slice()) if (Math.hypot(u.x - en.x, u.y - en.y) <= 130) damageUnit(u, atk * 3.2);
+      const kind = B.kinds[en.pi++ % B.kinds.length];
+      const A = { swing: ['swing', 0.9, 0.5], stomp: ['slam', 1.0, 0.55], bolt: ['roar', 1.1, 0.5], summon: ['roar', 1.1, 0.5] }[kind];
+      en.anim = { type: A[0], t: 0, dur: A[1] }; en.pend = { kind, t: A[2] }; en.freeze = A[1] * 0.85;
+      if (A[0] === 'roar') { sfx.roar(); if (state.floatTexts.length < 22) state.floatTexts.push({ x: en.x, y: en.y - 50, text: kind === 'bolt' ? '크아앙!' : '모여라!', color: B.color, life: 0.8 }); }
+    }
+    function bossExec(en, B, kind) {
+      const atk = enemyAtkDmg(state.round);
+      if (kind === 'swing') {
+        const R = 105;
+        state.enemyShots.push({ kind: 'ring', x: en.x, y: en.y, r: R, life: 0.4, max: 0.4, rgb: hexToRgb(B.color) });
+        for (const u of state.units.slice()) if (Math.hypot(u.x - en.x, u.y - en.y) <= R) damageUnit(u, atk * 3.8);
+        sfx.blast();
+      } else if (kind === 'stomp') {
+        state.enemyShots.push({ kind: 'ring', x: en.x, y: en.y, r: 140, life: 0.6, max: 0.6, rgb: hexToRgb(B.color) });
+        state.effects.push({ kind: 'ring', x: en.x, y: en.y, r: 140, color: B.color, life: 0.5, maxLife: 0.5 });
+        for (const u of state.units.slice()) if (Math.hypot(u.x - en.x, u.y - en.y) <= 140) damageUnit(u, atk * 3.2);
         sfx.blast();
       } else if (kind === 'bolt') {
         const t = state.units.slice().sort(() => Math.random() - 0.5).slice(0, 3);
@@ -3602,7 +3633,7 @@
         const p0 = en.br ? en.br.pts[en.bi] : wps[en.wpIdx];
         const p1 = en.br ? en.br.pts[en.bi + 1] : wps[(en.wpIdx + 1) % wps.length];
         const segLen = Math.max(1, Math.hypot(p1.x - p0.x, p1.y - p0.y));
-        let spd = en.speed * en.spdMul * (en.slowTimer > 0 ? 0.45 : 1.0) * (en.stagger > 0 ? 0.3 : 1.0) * zoneSpeedMul(en);
+        let spd = en.speed * en.spdMul * (en.slowTimer > 0 ? 0.45 : 1.0) * (en.stagger > 0 ? 0.3 : 1.0) * zoneSpeedMul(en) * (en.freeze > 0 ? 0 : 1);
         if (en.pushBack > 0.1) {            // 피격 시 뒤로 살짝 밀림
           const pb = Math.min(en.pushBack, 40 * simDt);
           en.pushBack -= pb;
@@ -4510,7 +4541,7 @@
       for (const it of list) billboard(it.x, it.y, it.f);
       drawProjectiles3D(); drawEffectsAir(); drawSparks3D();
       for (const ft of state.floatTexts) billboard(ft.x, ft.y, () => drawFloatText(ft));
-      drawDungeonBanner(); drawDropperBanner();
+      drawDungeonBanner(); drawDropperBanner(); drawBossBanner();
       ctx.globalAlpha = 1;
     }
     let camBox = null;
@@ -4553,6 +4584,7 @@
       drawEnemyShots();
       drawDungeonBanner();
       drawDropperBanner();
+      drawBossBanner();
       drawProjectiles();
       drawEffects();
       drawSparks();
@@ -4984,11 +5016,51 @@
       const g = ctx.createRadialGradient(en.x, fy - ih * 0.45, 4, en.x, fy - ih * 0.45, ih * 0.95);
       g.addColorStop(0, `rgba(${gc},${pulse})`); g.addColorStop(1, `rgba(${gc},0)`);
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(en.x, fy - ih * 0.45, ih * 0.95, 0, Math.PI * 2); ctx.fill();
-      ctx.translate(en.x, fy - hover); ctx.scale(face * (1 + Math.sin(tt * 3) * 0.015), 1 + Math.sin(tt * 3 + 1.2) * 0.022);
-      if (en.enraged) ctx.filter = 'none';
+      const an = en.anim, q = an ? an.t / an.dur : 0;
+      let rot = 0, sx = 1 + Math.sin(tt * 3) * 0.015, sy = 1 + Math.sin(tt * 3 + 1.2) * 0.022, ox = 0, up = 0, al = 1, hov = hover;
+      if (an && an.type === 'intro') {
+        const e = Math.min(1, q * 1.5), back = 1 + 2.2 * Math.pow(e - 1, 3) + 1.2 * Math.pow(e - 1, 2);
+        sx *= 0.45 + 0.55 * back; sy *= 0.45 + 0.55 * back; up = -(1 - e) * 38; al = Math.min(1, q * 3);
+        if (q < 0.65) ox = Math.sin(tt * 55) * 2.4 * (1 - q / 0.65);
+        if (q > 0.5) { const r = Math.sin(Math.PI * Math.min(1, (q - 0.5) / 0.45)); sy *= 1 + 0.1 * r; rot = -0.1 * face * r; }
+      } else if (an && an.type === 'roar') {
+        const r = Math.sin(Math.PI * Math.min(1, q * 1.1)); sy *= 1 + 0.11 * r; sx *= 1 + 0.04 * r; rot = -0.13 * face * r; ox = Math.sin(tt * 70) * 1.5 * r;
+      } else if (an && an.type === 'swing') {
+        if (q < 0.45) { const u = q / 0.45; rot = -0.42 * face * u; ox = -face * 7 * u; }
+        else if (q < 0.65) { const u = (q - 0.45) / 0.2; rot = (-0.42 + 1.0 * u) * face; ox = face * (-7 + 30 * u); }
+        else { const u = (q - 0.65) / 0.35; rot = 0.58 * face * (1 - u); ox = face * 23 * (1 - u); }
+      } else if (an && an.type === 'slam') {
+        if (q < 0.55) { up = Math.sin(Math.PI * q / 0.55) * 30; sy *= 1 + 0.08 * Math.sin(Math.PI * q / 0.55); }
+        else { const u = (q - 0.55) / 0.45; sy *= 1 - 0.16 * (1 - u); sx *= 1 + 0.13 * (1 - u); }
+      } else if (!(en.freeze > 0) && hv <= 2) {        // 지상 보스: 쿵쿵 걷기
+        up = Math.abs(Math.sin(tt * 6)) * 3.5; rot = Math.sin(tt * 6) * 0.04 * face;
+      }
+      ctx.translate(en.x + ox, fy - hov - up); ctx.rotate(rot); ctx.scale(face * sx, sy);
+      ctx.globalAlpha = al;
       ctx.drawImage(im, -iw / 2, -ih, iw, ih);
-      if (en.hitFlash > 0 || en.hitTimer > 0) { ctx.globalAlpha = 0.5; ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(im, -iw / 2, -ih, iw, ih); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
+      if (en.hitFlash > 0 || en.hitTimer > 0) { ctx.globalAlpha = 0.5 * al; ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(im, -iw / 2, -ih, iw, ih); ctx.globalCompositeOperation = 'source-over'; }
+      ctx.globalAlpha = 1;
       ctx.restore();
+      if (an) {                                         // 무기 휘두르는 궤적 / 괴성 음파
+        ctx.save(); ctx.lineCap = 'round';
+        if (an.type === 'swing' && q > 0.42 && q < 0.85) {
+          const u = Math.min(1, (q - 0.42) / 0.25), fade = 1 - Math.max(0, (q - 0.65) / 0.2), cx = en.x + face * 16, cy = fy - ih * 0.5, R = ih * 0.72;
+          const a0 = face > 0 ? -1.5 : Math.PI + 1.5 - 3.0 * 0 , sweep = 2.6 * u;
+          ctx.globalAlpha = Math.max(0, fade); ctx.shadowColor = B.color; ctx.shadowBlur = 18;
+          ctx.strokeStyle = B.color; ctx.lineWidth = 16 * (1 - 0.4 * u); ctx.beginPath();
+          if (face > 0) ctx.arc(cx, cy, R, -1.4, -1.4 + sweep); else ctx.arc(cx, cy, R, Math.PI + 1.4 - sweep, Math.PI + 1.4);
+          ctx.stroke(); ctx.shadowBlur = 0; ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; ctx.stroke();
+        }
+        if (an.type === 'roar' || (an.type === 'intro' && q > 0.45 && q < 0.95)) {
+          const hx = en.x + face * 8, hy = fy - ih * 0.82;
+          for (let i = 0; i < 3; i++) {
+            const ph = ((tt * 2.2 + i / 3) % 1);
+            ctx.globalAlpha = (1 - ph) * 0.8; ctx.strokeStyle = B.color; ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.arc(hx, hy, 10 + ph * 46, -0.9 + (face < 0 ? Math.PI : 0), 0.9 + (face < 0 ? Math.PI : 0)); ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
       ctx.save();
       for (let i = 0; i < 7; i++) {          // 불씨
         const ph = (tt * 0.7 + i / 7) % 1;
@@ -5001,6 +5073,20 @@
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.strokeRect(en.x - bw / 2, by, bw, 8);
       ctx.font = '900 10px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
       ctx.fillStyle = '#fde047'; ctx.fillText('👑 ' + B.name, en.x, by - 3);
+      ctx.restore();
+    }
+    function drawBossBanner() {
+      const bb = state.bossBanner; if (!bb) return;
+      const age = (performance.now() - bb.t0) / 1000, dur = 2.6;
+      if (age > dur) { state.bossBanner = null; return; }
+      const w = arena.w, h = arena.h, a = Math.min(1, age * 4) * Math.min(1, (dur - age) * 3);
+      ctx.save(); ctx.globalAlpha = a;
+      ctx.fillStyle = 'rgba(2,6,23,0.7)'; ctx.fillRect(0, h * 0.36, w, 74);
+      ctx.fillStyle = bb.color; ctx.fillRect(0, h * 0.36, w, 3); ctx.fillRect(0, h * 0.36 + 71, w, 3);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = '900 12px Inter, sans-serif'; ctx.fillStyle = '#fca5a5'; ctx.fillText('⚠ WARNING · BOSS ⚠', w / 2, h * 0.36 + 16);
+      ctx.font = '900 28px Inter, sans-serif'; ctx.fillStyle = '#fff'; ctx.shadowColor = bb.color; ctx.shadowBlur = 16;
+      ctx.fillText(bb.name, w / 2 + Math.sin(age * 60) * (age < 0.6 ? 2 : 0), h * 0.36 + 45);
       ctx.restore();
     }
     function drawLaneBoss(en) {
@@ -5883,6 +5969,6 @@
       requestAnimationFrame(mainLoop);
     };
   </script>
-<script>if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});</script>
+<script>if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
 </body>
 </html>
