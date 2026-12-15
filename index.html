@@ -22,6 +22,7 @@
   
   
   
+  
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#070a12" />
@@ -5081,7 +5082,7 @@
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, -ih * 0.4, ih * 0.8, 0, Math.PI * 2); ctx.fill();
         ctx.translate(0, 12 - Math.abs(Math.sin(tt * 5 + en.wobPh)) * (en.falling > 0 ? 0 : 2)); ctx.scale(face * sx, sy);
         if (en.hitFlash > 0) ctx.filter = 'brightness(2.2)';
-        ctx.drawImage(mim, -iw / 2, -ih, iw, ih); ctx.filter = 'none';
+        drawBossMesh(mim, iw, ih, tt, en.wobPh || 0, [1, 20, 23, 11, 3, 25, 28, 12].includes(en.mon) || en.mon === 29 ? true : [1,2,3,4,11,19,20,23,25,28,12,29].includes(en.mon), en.falling > 0 ? 1 : 0); ctx.filter = 'none';
         ctx.scale(face, 1); ctx.translate(0, -12);
       } else {
       ctx.fillStyle = en.hitFlash > 0 ? '#ffffff' : '#7f1d1d';
@@ -5099,6 +5100,32 @@
       ctx.restore();
     }
 
+    // 보스·낙하 몬스터용: 날개 펄럭임 / 팔 휘두름 / 꼬리·머리 움직임이 큰 메시 애니메이션
+    const BM_C = 12, BM_R = 12;
+    function drawBossMesh(im, iw, ih, T, ph, fly, act) {
+      const sw = im.naturalWidth / BM_C, sh = im.naturalHeight / BM_R, dw = iw / BM_C, dh = ih / BM_R;
+      const spd = fly ? 7.5 : 3.2, amp = fly ? 0.1 : 0.05;                      // 날개 달린 보스는 빠르고 크게
+      const lead = 1 + 0.9 * act;                                                  // 공격·포효 때 더 크게
+      const fl = Math.sin(T * spd + ph);
+      for (let r = 0; r < BM_R; r++) {
+        const ny = (r + 0.5) / BM_R;
+        for (let c = 0; c < BM_C; c++) {
+          const nx = ((c + 0.5) / BM_C) * 2 - 1, side = Math.abs(nx), sg = nx >= 0 ? 1 : -1;
+          const wing = sstep(0.28, 0.8, side) * (1 - sstep(0.55, 0.95, ny));       // 바깥쪽 위쪽 = 날개·팔
+          const w = Math.sin(T * spd + ph - side * 1.1);                           // 끝으로 갈수록 늦게 따라오는 물결
+          let dx = 0, dy = 0;
+          dy += -wing * w * amp * lead * ih * Math.pow(side, 1.2);                 // 날개 위아래
+          dx += -wing * sg * (w * 0.5 + 0.5) * amp * 0.12 * lead * ih * side;      // 내릴 때 안쪽으로 모임
+          dy += -fl * 0.012 * ih * (fly ? 1 : 0.3) * (1 - ny);                     // 날개짓에 따른 몸 들썩임
+          const tail = sstep(0.6, 1, ny) * sstep(0.35, 0.9, side);                 // 꼬리·하단 가장자리
+          dx += tail * sg * Math.sin(T * 3 + ph + ny * 3) * 0.018 * ih;
+          const head = 1 - sstep(0.08, 0.4, ny);                                   // 머리·턱
+          dx += head * Math.sin(T * 2.3 + ph) * 0.02 * ih;
+          dy += head * Math.max(0, Math.sin(T * 1.6 + ph)) * 0.012 * ih + head * act * 0.025 * ih * Math.sin(T * 30);
+          ctx.drawImage(im, c * sw, r * sh, sw, sh, -iw / 2 + c * dw + dx - 1, -ih + r * dh + dy - 1, dw + 2, dh + 2);
+        }
+      }
+    }
     function drawBossSprite(en, B, im) {
       const tt = performance.now() / 1000;
       if (en._px !== undefined && Math.abs(en.x - en._px) > 0.05) en._face = en.x >= en._px ? 1 : -1;
@@ -5132,7 +5159,7 @@
       }
       ctx.translate(en.x + ox, fy - hov - up); ctx.rotate(rot); ctx.scale(face * sx, sy);
       ctx.globalAlpha = al;
-      ctx.drawImage(im, -iw / 2, -ih, iw, ih);
+      drawBossMesh(im, iw, ih, tt, (en.wobPh || 0) + (en.id || 0), hv > 2, an ? (an.type === 'roar' || an.type === 'swing' ? 1 : 0.5) : 0);
       if (en.hitFlash > 0 || en.hitTimer > 0) { ctx.globalAlpha = 0.5 * al; ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(im, -iw / 2, -ih, iw, ih); ctx.globalCompositeOperation = 'source-over'; }
       ctx.globalAlpha = 1;
       ctx.restore();
