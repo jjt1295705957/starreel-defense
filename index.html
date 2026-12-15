@@ -24,6 +24,8 @@
   
   
   
+  
+  
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#070a12" />
@@ -94,6 +96,40 @@
     .btn-start-pulse {
       animation: startPulse 2s infinite ease-in-out;
     }
+
+    /* ── 별빛 극장 테마 ── */
+    :root { --velvet: #7f1d2d; --velvet2: #4a0f1a; --gold: #fbbf24; --stage: #0b1020; }
+    #titleScreen { background: radial-gradient(ellipse 70% 45% at 50% 0%, rgba(251,191,36,.22), transparent 70%), linear-gradient(#070a14, #0d1228 55%, #050811) !important; }
+    #titleScreen::before, #titleScreen::after { content: ''; position: fixed; top: 0; bottom: 0; width: 13vw; max-width: 90px; z-index: 0; pointer-events: none;
+      background: repeating-linear-gradient(90deg, var(--velvet2) 0 6px, var(--velvet) 6px 14px, #a3283d 14px 17px, var(--velvet) 17px 24px);
+      box-shadow: inset -10px 0 18px rgba(0,0,0,.55); }
+    #titleScreen::before { left: 0; border-right: 3px solid var(--gold); }
+    #titleScreen::after { right: 0; border-left: 3px solid var(--gold); transform: scaleX(-1); box-shadow: inset -10px 0 18px rgba(0,0,0,.55); }
+    #titleScreen > div:not(.spot) { position: relative; z-index: 1; }
+    .spot { position: fixed; top: -10vh; width: 46vw; height: 90vh; z-index: 0; pointer-events: none; opacity: .13; mix-blend-mode: screen;
+      background: linear-gradient(180deg, #fff6c9, transparent 85%); clip-path: polygon(46% 0, 54% 0, 100% 100%, 0 100%); transform-origin: 50% 0; }
+    .spot.a { left: 14vw; animation: spotA 7s ease-in-out infinite; }
+    .spot.b { right: 14vw; animation: spotB 8s ease-in-out infinite; }
+    @keyframes spotA { 0%,100% { transform: rotate(-10deg); } 50% { transform: rotate(14deg); } }
+    @keyframes spotB { 0%,100% { transform: rotate(12deg); } 50% { transform: rotate(-12deg); } }
+    .marquee { position: relative; border: 3px solid #b45309 !important; box-shadow: 0 0 0 2px #451a03, 0 12px 40px rgba(0,0,0,.6) !important; }
+    .marquee::before { content: ''; position: absolute; inset: -9px; border-radius: 30px; pointer-events: none;
+      border: 5px dotted #fde68a; animation: bulbs 1.1s steps(1) infinite; filter: drop-shadow(0 0 4px #f59e0b); }
+    @keyframes bulbs { 0% { border-color: #fde68a; } 50% { border-color: #f59e0b; } }
+    .theater-title { font-family: 'Noto Serif KR', 'Nanum Myeongjo', 'Apple SD Gothic Neo', serif; letter-spacing: .01em;
+      text-shadow: 0 2px 0 #7c2d12, 0 0 18px rgba(251,191,36,.55); }
+    .stage-valance { position: absolute; left: 0; right: 0; top: 0; height: 15px; z-index: 6; pointer-events: none;
+      background: linear-gradient(#5b1220, #8a2234); border-bottom: 2px solid var(--gold); box-shadow: 0 3px 8px rgba(0,0,0,.45); }
+    .stage-valance::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 9px;
+      background: radial-gradient(circle at 10px 0, #8a2234 9px, transparent 10px) 0 0 / 20px 9px repeat-x; filter: drop-shadow(0 2px 1px rgba(0,0,0,.4)); }
+    .stage-vignette { position: absolute; inset: 0; z-index: 5; pointer-events: none; box-shadow: inset 0 0 60px rgba(5,8,17,.55); }
+    .lobby-hide { display: none !important; }
+    .lobby-tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 8; display: flex; gap: 6px; padding: 8px 10px max(8px, env(safe-area-inset-bottom));
+      background: linear-gradient(#2a0a12, #4a0f1a); border-top: 2px solid var(--gold); box-shadow: 0 -6px 18px rgba(0,0,0,.55); }
+    .lobby-tabs button { flex: 1; padding: 9px 4px; border-radius: 12px; border: 1px solid rgba(251,191,36,.35); background: rgba(0,0,0,.35); color: #fde68a; font-weight: 900; font-size: 12px; }
+    .lobby-tabs button.on { background: linear-gradient(#fbbf24, #f59e0b); color: #1c0a02; border-color: #fde68a; box-shadow: 0 0 12px rgba(251,191,36,.6); }
+    .cmd-toggle { width: 100%; padding: 1px 0; font-size: 10px; font-weight: 900; color: #fde68a; background: linear-gradient(#4a0f1a, #2a0a12); border: 1px solid rgba(251,191,36,.35); border-radius: 8px; }
+    @media (prefers-reduced-motion: reduce) { .spot, .marquee::before { animation: none; } }
   </style>
 </head>
 <body class="flex flex-col w-full h-[100dvh] overflow-hidden bg-[#070a12]">
@@ -259,24 +295,25 @@
        START TITLE SCREEN LOBBY (WITH PWA HOME SCREEN ICON INSTALL BUTTON)
        ======================================================================== -->
   <div id="titleScreen" class="fixed inset-0 z-40 bg-gradient-to-b from-[#060913] via-[#0d152a] to-[#050811] flex flex-col overflow-y-auto p-3 sm:p-5">
+    <div class="spot a"></div><div class="spot b"></div>
     <div class="w-full max-w-[680px] mx-auto my-auto space-y-3">
       <!-- Dark-Gold Emblem Header -->
-      <div class="rounded-3xl bg-gradient-to-br from-slate-900 via-indigo-950/75 to-slate-950 border border-amber-400/55 p-4 sm:p-5 text-center shadow-2xl">
+      <div class="marquee rounded-3xl bg-gradient-to-br from-slate-900 via-indigo-950/75 to-slate-950 border border-amber-400/55 p-4 sm:p-5 text-center shadow-2xl">
         <div class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/50 text-amber-300 text-[11px] font-black mb-2">
-          <span>STARLIGHT SUMMON DEFENSE</span>
+          <span>🎭 STARLIGHT THEATER</span>
           <span>·</span>
-          <span>200유닛 액션 PWA</span>
+          <span>오늘 밤의 공연</span>
         </div>
-        <h1 class="text-2xl sm:text-3xl font-black tracking-tight text-white">
-          별빛 릴 디펜스 <span class="text-amber-400">: 200유닛 액션</span>
+        <h1 class="theater-title text-2xl sm:text-3xl font-black tracking-tight text-white">
+          별빛 릴 디펜스 <span class="text-amber-400">: 별빛 극장</span>
         </h1>
         <p class="text-xs text-slate-300 mt-1">
-          하급(50)·중급(50)·고급(45)·최고급(35)·히든(20) 총 200마리 고유 액션 · 무한 SP 특성 & 구간 보상!
+          막이 오르면 200명의 배우가 무대에 섭니다. 악몽이 난입하기 전에 무대를 지켜 주세요!
         </p>
 
         <div class="mt-4 flex flex-wrap items-center justify-center gap-2">
           <button id="startGameBtn" class="btn-start-pulse px-7 py-3 rounded-2xl bg-gradient-to-r from-amber-400 via-yellow-400 to-orange-400 text-slate-950 font-black text-base tracking-wide active:scale-95">
-            ▶ 게임 시작
+            🎭 막 올리기
           </button>
           <button id="lobbyCodexBtn" class="px-4 py-3 rounded-2xl bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-sky-300 font-black text-xs sm:text-sm active:scale-95">
             📖 200유닛 도감
@@ -2314,6 +2351,7 @@
       markSeen(template);
       const hpMax = Math.round((UNIT_BASE_HP[template.tierId] || 150) * (1 + (state.round || 1) * 0.04) * (template.immortal ? 6 : (template.slayer ? 4 : (template.ultimate ? 3 : 1))) * (1 + state.perk.hp / 100) * (1 + hb('hp') / 100));
       return {
+        bornAt: performance.now(),
         hp: hpMax,
         maxHp: hpMax,
         baseMaxHp: hpMax,
@@ -3035,6 +3073,7 @@
       }
       state.minerals -= cost;
       state.enhanceLv++;
+      { const nw = performance.now(); state.units.forEach((u, i) => { u.enhAt = nw + i * 40; }); }
       sfx.fanfare();
       showToast(`⚔️ 전체 200유닛 계열 공격 강화 +${state.enhanceLv} 달성!`);
       updateHud();
@@ -4926,12 +4965,77 @@
         }
       }
     }
+    // ── 진화·각성 연출 (등장 빛기둥 / 상위 등급 오라·날개·왕관 / 강화 펄스) ──
+    const TIER_RANK = { low: 0, mid: 1, high: 2, top: 3, hidden: 4 };
+    function unitRank(u) { return (u.ultimate || u.slayer) ? 5 : (TIER_RANK[u.tierId] || 0); }
+    function starPath(x, y, R, rot) {
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) { const a = rot + i * Math.PI / 4, q = i % 2 ? R * 0.28 : R; ctx.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); }
+      ctx.closePath();
+    }
+    function drawUnitAuraBack(u, rank, r, ux, uy, ih, tt) {
+      if (rank < 3) return;
+      const col = u.tierColor || '#fbbf24', R = ih * (0.62 + rank * 0.05), cy = uy + r * 0.55 - ih * 0.5;
+      ctx.save();
+      const g = ctx.createRadialGradient(ux, cy, 2, ux, cy, R);
+      g.addColorStop(0, col + '66'); g.addColorStop(0.6, col + '22'); g.addColorStop(1, col + '00');
+      ctx.globalAlpha = 0.75 + Math.sin(tt * 3 + (u.uid || 0)) * 0.2; ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(ux, cy, R, 0, Math.PI * 2); ctx.fill();
+      if (rank >= 4) {                                    // 날개
+        const fl = Math.sin(tt * 3.2 + (u.uid || 0)), wy = uy + r * 0.55 - ih * 0.62;
+        for (const sg of [-1, 1]) for (let i = 0; i < 4; i++) {
+          const a = (-0.5 - i * 0.36 + fl * 0.13) * sg, L = ih * (0.62 - i * 0.07);
+          ctx.save(); ctx.translate(ux + sg * ih * 0.1, wy + i * 2); ctx.rotate(sg > 0 ? a - Math.PI / 2 + Math.PI / 2 : a + Math.PI / 2 - Math.PI / 2);
+          ctx.fillStyle = i % 2 ? 'rgba(254,243,199,.55)' : 'rgba(255,255,255,.6)';
+          ctx.beginPath(); ctx.ellipse(sg * L * 0.5, 0, L * 0.5, 3.2, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+        }
+      }
+      ctx.restore();
+    }
+    function drawUnitAuraFront(u, rank, r, ux, uy, ih, tt) {
+      const now = performance.now();
+      ctx.save();
+      if (rank >= 4) {                                    // 왕관
+        const cx = ux, cy = uy + r * 0.55 - ih - 1 - Math.sin(tt * 2 + (u.uid || 0)) * 0.8;
+        ctx.fillStyle = '#fbbf24'; ctx.strokeStyle = '#92400e'; ctx.lineWidth = 0.9;
+        ctx.beginPath(); ctx.moveTo(cx - 5, cy); ctx.lineTo(cx - 5, cy - 5); ctx.lineTo(cx - 2.5, cy - 2.5); ctx.lineTo(cx, cy - 6.5);
+        ctx.lineTo(cx + 2.5, cy - 2.5); ctx.lineTo(cx + 5, cy - 5); ctx.lineTo(cx + 5, cy); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(cx, cy - 2, 1, 0, Math.PI * 2); ctx.fill();
+      }
+      const age = (now - (u.bornAt || 0)) / 1000;
+      if (u.bornAt && age >= 0 && age < 1.5) {           // 등장·진화 빛기둥
+        const k = 1 - age / 1.5, col = u.tierColor || '#fbbf24', feet = uy + r * 0.55, H = 70 + rank * 22;
+        ctx.globalCompositeOperation = 'lighter';
+        const g = ctx.createLinearGradient(0, feet - H, 0, feet);
+        g.addColorStop(0, col + '00'); g.addColorStop(0.7, col + 'aa'); g.addColorStop(1, '#ffffffcc');
+        ctx.globalAlpha = k * 0.85; ctx.fillStyle = g;
+        const bw = (7 + rank * 3) * (0.4 + k * 0.6); ctx.fillRect(ux - bw / 2, feet - H, bw, H);
+        ctx.globalAlpha = k; ctx.strokeStyle = col; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.ellipse(ux, feet, r * (1.2 + age * 3.2), r * (0.6 + age * 1.6), 0, 0, Math.PI * 2); ctx.stroke();
+        if (rank >= 3 && age < 0.3) { ctx.globalAlpha = (1 - age / 0.3) * 0.8; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ux, feet - ih * 0.4, ih * 0.9, 0, Math.PI * 2); ctx.fill(); }
+        ctx.fillStyle = '#fff7c2'; const n = 6 + rank * 3;
+        for (let i = 0; i < n; i++) {
+          const a = i * 2.399, px = ux + Math.sin(a) * r * (0.6 + (i % 3) * 0.5), py = feet - ((age * 70 + i * 9) % H);
+          ctx.globalAlpha = k * (0.5 + 0.5 * Math.sin(tt * 12 + i)); starPath(px, py, 2.2 + (i % 2), tt * 3 + i); ctx.fill();
+        }
+      }
+      const ea = (now - (u.enhAt || -1e9)) / 1000;      // 강화 펄스
+      if (ea >= 0 && ea < 0.8) {
+        const k = 1 - ea / 0.8, feet = uy + r * 0.55;
+        ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = k; ctx.strokeStyle = '#fde047'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.ellipse(ux, feet, r * (1.1 + ea * 1.6), r * (0.55 + ea * 0.8), 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = '#fde047'; ctx.font = '900 10px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('▲', ux + r * 0.9, feet - ih * 0.5 - ea * 26);
+      }
+      ctx.restore();
+    }
     function drawUnitMon(u, im, r, ux, uy) {
       const ih = unitMonH(u), iw = ih * im.naturalWidth / im.naturalHeight;
       const c = Math.cos(u.angle); if (Math.abs(c) > 0.15) u._face = c >= 0 ? 1 : -1; const face = u._face || 1;
       const tt = performance.now() / 1000, ph = Math.abs(u.uid || 0) % 7, rc = u.recoil || 0;
       const hop = (u.skillFlash > 0 ? Math.min(0.45, u.skillFlash) * 30 : 0) + rc * 2.5, hj = Math.min(1, hop / 30);
       const breath = Math.sin(tt * 2.2 + ph) * 0.03, lunge = rc * 5;
+      const rank = unitRank(u), bage = u.bornAt ? (performance.now() - u.bornAt) / 1000 : 9, pop = bage < 0.5 ? 1 + 0.38 * Math.sin(Math.PI * bage / 0.5) * (1 - bage / 0.5) : 1;
+      if (PERF.lvl < 2) drawUnitAuraBack(u, rank, r, ux, uy, ih, tt);
       // 발밑 링: 등급 색 + 조준 방향 표시
       ctx.save();
       ctx.translate(ux, uy + r * 0.55);
@@ -4944,10 +5048,11 @@
       ctx.save();
       ctx.translate(ux + Math.cos(u.angle) * lunge * face * 0.4, uy + r * 0.55 - hop);
       ctx.rotate(Math.cos(u.angle) * rc * 0.12 + Math.sin(tt * 1.4 + ph) * 0.02);
-      ctx.scale(face * (1 - hj * 0.1 - breath * 0.6 + rc * 0.04), 1 + hj * 0.14 + breath - rc * 0.05);
+      ctx.scale(face * (1 - hj * 0.1 - breath * 0.6 + rc * 0.04) * pop, (1 + hj * 0.14 + breath - rc * 0.05) * pop);
       if (u.hurtFlash > 0) ctx.filter = 'brightness(1.8)';
       drawMonMesh(im, iw, ih, tt, ph * 1.3, rc, Math.min(1, (u.skillFlash || 0) * 2.2)); ctx.filter = 'none';
       ctx.restore();
+      drawUnitAuraFront(u, rank, r, ux, uy, ih, tt);
     }
     function drawFreeformUnit(u) {
       const r = (u.ultimate || u.slayer) ? (u.elem === 'final' ? 25 : (u.immortal ? 23 : 21)) : (u.tierId === 'hidden' ? 16 : (u.tierId === 'top' ? 14.5 : 13));
@@ -5219,7 +5324,7 @@
       ctx.fillStyle = 'rgba(2,6,23,0.7)'; ctx.fillRect(0, h * 0.36, w, 74);
       ctx.fillStyle = bb.color; ctx.fillRect(0, h * 0.36, w, 3); ctx.fillRect(0, h * 0.36 + 71, w, 3);
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.font = '900 12px Inter, sans-serif'; ctx.fillStyle = '#fca5a5'; ctx.fillText('⚠ WARNING · BOSS ⚠', w / 2, h * 0.36 + 16);
+      ctx.font = '900 12px Inter, sans-serif'; ctx.fillStyle = '#fca5a5'; ctx.fillText('⚠ 악몽 난입 ⚠', w / 2, h * 0.36 + 16);
       ctx.font = '900 28px Inter, sans-serif'; ctx.fillStyle = '#fff'; ctx.shadowColor = bb.color; ctx.shadowBlur = 16;
       ctx.fillText(bb.name, w / 2 + Math.sin(age * 60) * (age < 0.6 ? 2 : 0), h * 0.36 + 45);
       ctx.restore();
@@ -5948,6 +6053,48 @@
       drawP();
     }
     {
+      // ── 로비 탭 구성: 무대 / 배우 / 설정 ──
+      const $ = id => document.getElementById(id);
+      const box = $('modeGrid').parentElement.parentElement;
+      box.style.paddingBottom = '84px';
+      const runeBlock = $('titleSelect').closest('.space-y-2');
+      box.appendChild(runeBlock);
+      const mk = (cls) => { const d = document.createElement('div'); d.className = cls; return d; };
+      const actors = mk('grid grid-cols-2 gap-2'), sets = mk('grid grid-cols-2 gap-2');
+      actors.appendChild($('lobbyCodexBtn')); actors.appendChild($('lobbyRuneUpgBtn'));
+      sets.appendChild($('installAppBtn')); sets.appendChild($('resetProgBtn'));
+      [actors, sets].forEach(el => box.appendChild(el));
+      const heroBlock = $('heroBar').closest('.rounded-2xl');
+      const tabs = {
+        stage: [$('modeGrid').parentElement, $('diffGrid').parentElement, $('mapGrid').parentElement, $('subModeGrid').closest('.grid')],
+        actor: [heroBlock, actors, runeBlock],
+        set: [$('reelToggle').closest('label'), $('viewGrid').parentElement, $('perfGrid').parentElement, sets]
+      };
+      const nav = document.createElement('nav'); nav.className = 'lobby-tabs';
+      const names = [['stage', '🎭 무대'], ['actor', '🧙 배우'], ['set', '⚙️ 설정']];
+      const show = (id) => {
+        for (const k in tabs) tabs[k].forEach(el => el.classList.toggle('lobby-hide', k !== id));
+        nav.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === id));
+        try { localStorage.setItem('starreel_lobbytab_v1', id); } catch (e) {}
+        $('titleScreen').scrollTo({ top: 0 });
+      };
+      names.forEach(([id, label]) => { const b = document.createElement('button'); b.dataset.t = id; b.textContent = label; b.addEventListener('click', () => show(id)); nav.appendChild(b); });
+      $('titleScreen').appendChild(nav);
+      let first = 'stage'; try { first = localStorage.getItem('starreel_lobbytab_v1') || 'stage'; } catch (e) {}
+      show(tabs[first] ? first : 'stage');
+    }
+    {
+      // ── 전투 하단 메뉴 접기 ──
+      const grid = document.getElementById('btnDraw').parentElement;
+      const extra = ['btnReroll', 'btnEnhance', 'btnMerge', 'btnHidden'].map(id => document.getElementById(id));
+      const tg = document.createElement('button'); tg.className = 'cmd-toggle';
+      let folded = false; try { folded = localStorage.getItem('starreel_cmdfold_v1') === '1'; } catch (e) {}
+      const apply = () => { extra.forEach(b => b.classList.toggle('lobby-hide', folded)); tg.textContent = folded ? '▴ 메뉴 펼치기' : '▾ 메뉴 접기 (소환·전격·빙결·핵폭만)'; };
+      tg.addEventListener('click', () => { folded = !folded; try { localStorage.setItem('starreel_cmdfold_v1', folded ? '1' : '0'); } catch (e) {} apply(); });
+      grid.parentElement.insertBefore(tg, grid);
+      apply();
+    }
+    {
       const rt = document.getElementById('reelToggle');
       rt.checked = !!config.reel;
       rt.addEventListener('change', () => { config.reel = rt.checked; try { localStorage.setItem('starreel_reel_v1', rt.checked ? '1' : '0'); } catch (e) {} });
@@ -6073,6 +6220,12 @@
       renderArena();
       requestAnimationFrame(mainLoop);
     }
+
+    (function addStageDeco() {
+      const h = document.getElementById('arenaContainer');
+      const v = document.createElement('div'); v.className = 'stage-vignette'; h.appendChild(v);
+      const t = document.createElement('div'); t.className = 'stage-valance'; h.appendChild(t);
+    })();
 
     (function addUltButton() {
       const holder = document.getElementById('arenaContainer');
