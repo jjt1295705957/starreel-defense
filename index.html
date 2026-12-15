@@ -23,6 +23,7 @@
   
   
   
+  
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#070a12" />
@@ -335,6 +336,13 @@
         <div class="text-xs font-black text-sky-300 mb-1.5">🏔️ 화면 방식 <span class="text-[10px] text-slate-400 font-bold">(다음 판부터 적용)</span></div>
         <div id="viewGrid" class="grid grid-cols-3 gap-1.5"></div>
         <div class="text-[10px] text-slate-400 font-bold mt-1.5">3D: 빈 곳을 드래그해 회전·기울기, 더블탭=시점 초기화</div>
+      </div>
+
+      <!-- Performance -->
+      <div class="bg-slate-900/90 border border-emerald-500/40 rounded-2xl p-3">
+        <div class="text-xs font-black text-emerald-300 mb-1.5">⚡ 성능 <span class="text-[10px] text-slate-400 font-bold">(렉이 있으면 '절약')</span></div>
+        <div id="perfGrid" class="grid grid-cols-3 gap-1.5"></div>
+        <div class="text-[10px] text-slate-400 font-bold mt-1.5">자동: 느려지면 스스로 화질을 낮춥니다 · 절약: 애니메이션·해상도 최소</div>
       </div>
 
       <!-- Sub-Modes & Title/Rune -->
@@ -1687,13 +1695,15 @@
       c.restore();
         }
 
+    const PERF = { mode: (() => { try { return localStorage.getItem('starreel_perf_v1') || 'auto'; } catch (e) { return 'auto'; } })(), lvl: 0, ema: 16 };
+    PERF.lvl = PERF.mode === 'low' ? 2 : 0;
     function resizeBattleCanvas() {
       const rect = arenaContainer.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
 
       const oldW = arena.w;
       const oldH = arena.h;
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+      const dpr = Math.min(window.devicePixelRatio || 1, [1.75, 1.4, 1][PERF.lvl]);
       canvas.width = Math.floor(rect.width * dpr);
       canvas.height = Math.floor(rect.height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -4888,6 +4898,8 @@
     const MESH_C = 7, MESH_R = 9;
     function sstep(a, b, x) { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
     function drawMonMesh(im, iw, ih, T, ph, rc, sk) {
+      if (PERF.lvl >= 2) { ctx.drawImage(im, -iw / 2, -ih + Math.sin(T * 2.4 + ph) * 0.5, iw, ih); return; }
+      const MESH_C = PERF.lvl ? 4 : 7, MESH_R = PERF.lvl ? 5 : 9;
       const sw = im.naturalWidth / MESH_C, sh = im.naturalHeight / MESH_R, dw = iw / MESH_C, dh = ih / MESH_R, k = ih / 40;
       const flap = Math.sin(T * 3.4 + ph), flap2 = Math.sin(T * 3.4 + ph + 1.9), step = Math.sin(T * 4.2 + ph);
       const atk = Math.max(rc, sk);
@@ -5103,6 +5115,7 @@
     // 보스·낙하 몬스터용: 날개 펄럭임 / 팔 휘두름 / 꼬리·머리 움직임이 큰 메시 애니메이션
     const BM_C = 12, BM_R = 12;
     function drawBossMesh(im, iw, ih, T, ph, fly, act) {
+      const BM_C = PERF.lvl >= 2 ? 6 : PERF.lvl ? 8 : 12, BM_R = BM_C;
       const sw = im.naturalWidth / BM_C, sh = im.naturalHeight / BM_R, dw = iw / BM_C, dh = ih / BM_R;
       const spd = fly ? 7.5 : 3.2, amp = fly ? 0.1 : 0.05;                      // 날개 달린 보스는 빠르고 크게
       const lead = 1 + 0.9 * act;                                                  // 공격·포효 때 더 크게
@@ -5921,6 +5934,20 @@
       draw();
     }
     {
+      const pg = document.getElementById('perfGrid');
+      const drawP = () => {
+        pg.innerHTML = '';
+        [['auto', '🤖 자동'], ['high', '🚀 고품질'], ['low', '🔋 절약']].forEach(([id, label]) => {
+          const bt = document.createElement('button');
+          bt.className = `py-1.5 rounded-lg border text-xs font-black ${PERF.mode === id ? 'bg-emerald-500 text-slate-950 border-emerald-300' : 'bg-slate-950 border-slate-800 text-slate-300'}`;
+          bt.textContent = label;
+          bt.addEventListener('click', () => { PERF.mode = id; PERF.lvl = id === 'low' ? 2 : 0; PERF.ema = 16; PERF.t0 = 0; try { localStorage.setItem('starreel_perf_v1', id); } catch (e) {} resizeBattleCanvas(); drawP(); });
+          pg.appendChild(bt);
+        });
+      };
+      drawP();
+    }
+    {
       const rt = document.getElementById('reelToggle');
       rt.checked = !!config.reel;
       rt.addEventListener('change', () => { config.reel = rt.checked; try { localStorage.setItem('starreel_reel_v1', rt.checked ? '1' : '0'); } catch (e) {} });
@@ -6027,7 +6054,11 @@
     function mainLoop(now) {
       const frameDt = Math.min(0.1, Math.max(0, (now - prevTime) / 1000));
       prevTime = now;
-      acc += frameDt;
+      acc = Math.min(acc + frameDt, FIXED_STEP * 4);
+      if (state.running && PERF.mode === 'auto' && PERF.lvl < 2 && frameDt > 0) {
+        PERF.ema += (frameDt * 1000 - PERF.ema) * 0.05;
+        if (now - (PERF.t0 || (PERF.t0 = now)) > 3000 && PERF.ema > 26) { PERF.lvl++; PERF.t0 = now; PERF.ema = 16; resizeBattleCanvas(); }
+      }
 
       while (acc >= FIXED_STEP) {
         stepPhysics(FIXED_STEP);
