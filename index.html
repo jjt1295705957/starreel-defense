@@ -36,6 +36,7 @@
   
   
   
+  
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#070a12" />
@@ -1735,11 +1736,11 @@
       c.fillStyle = '#fef08a';
       c.strokeStyle = 'rgba(2, 6, 23, 0.85)';
       c.lineWidth = 3;
-      c.strokeText('조합소', cs.x, cs.y - 4);
-      c.fillText('조합소', cs.x, cs.y - 4);
+      c.strokeText('장비 릴', cs.x, cs.y - 4);
+      c.fillText('장비 릴', cs.x, cs.y - 4);
       c.fillStyle = '#bae6fd';
-      c.strokeText('조합법: F3', cs.x, cs.y + 8);
-      c.fillText('조합법: F3', cs.x, cs.y + 8);
+      c.strokeText('강화·장비 F4', cs.x, cs.y + 8);
+      c.fillText('강화·장비 F4', cs.x, cs.y + 8);
       c.restore();
         }
 
@@ -3028,6 +3029,137 @@
         ov.querySelector('#rlDone').addEventListener('click', done);
         const ag = ov.querySelector('#rlAgain'); if (ag) ag.addEventListener('click', () => { done(); drawLotteryUnit(); });
         updateHud(); updateInspector();
+      };
+      spin();
+    }
+
+
+    // ---- 🎰 장비·강화 릴 (조합소를 눌러 사용) ---------------------------------------
+    const GR_SYMS = [
+      { id: 'weapon', e: '⚔️', w: 20 }, { id: 'armor', e: '🛡️', w: 20 }, { id: 'acc', e: '💍', w: 20 },
+      { id: 'stat', e: '💪', w: 13 }, { id: 'gem', e: '💎', w: 12 }, { id: 'wild', e: '🌟', w: 5 }
+    ];
+    const GR_NAME = { weapon: '무기', armor: '갑옷', acc: '악세사리', stat: '능력 강화', gem: '소환석' };
+    const grSym = id => GR_SYMS.find(x => x.id === id);
+    function grRand() {
+      let r = Math.random() * GR_SYMS.reduce((a, b) => a + b.w, 0);
+      for (const x of GR_SYMS) { r -= x.w; if (r < 0) return x.id; }
+      return 'weapon';
+    }
+    function grCost() { return Math.min(8, 2 + Math.floor((state.gearSpins || 0) / 8)); }
+    function grEval(g) {
+      const cnt = {}; let wild = 0;
+      g.forEach(s => { if (s === 'wild') wild++; else cnt[s] = (cnt[s] || 0) + 1; });
+      const keys = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]);
+      const best = keys[0] || 'weapon', n = (cnt[best] || 0) + wild;
+      const hit = new Set(); let line = false;
+      for (const L of REEL_LINES) if (L.every(i => g[i] === best || g[i] === 'wild') && L.some(i => g[i] === best)) { line = true; L.forEach(i => hit.add(i)); }
+      g.forEach((s, i) => { if (s === best || s === 'wild') hit.add(i); });
+      let ri = n >= 7 ? 3 : n >= 5 ? 2 : n >= 3 ? 1 : 0;
+      if (n >= 3 && line) ri = Math.min(3, ri + 1);
+      if (state.relics.includes('dust') && n >= 3 && Math.random() < 0.3) ri = Math.min(3, ri + 1);
+      return { type: n >= 3 ? best : ['weapon', 'armor', 'acc'][Math.floor(Math.random() * 3)], n, ri, line, hit: [...hit], hitOk: n >= 3 };
+    }
+    function openGearReel() {
+      sfx.unlock();
+      if (document.getElementById('gearWin') || document.getElementById('drawWin')) return;
+      if (!state.running) return;
+      const c0 = grCost();
+      if (state.minerals < c0) { showToast(`소환석이 부족합니다 (필요: 💎 ${c0})`); return; }
+      state.minerals -= c0; state.gearSpins = (state.gearSpins || 0) + 1; updateHud();
+      const ov = document.createElement('div');
+      ov.id = 'gearWin';
+      ov.style.cssText = 'position:fixed;inset:0;z-index:80;background:rgba(2,6,23,.9);display:flex;align-items:center;justify-content:center;padding:14px';
+      ov.innerHTML = `<style>
+        #gearWin .rl-box{width:100%;max-width:380px;border-radius:24px;background:linear-gradient(160deg,#0c2a3d,#0b1020);border:2px solid #38bdf8;padding:14px;color:#e2e8f0;text-align:center}
+        #gearWin .rl-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:10px 0}
+        #gearWin .rl-c{position:relative;height:66px;border-radius:12px;background:#0b0d1c;border:2px solid #334155;font-size:32px;display:flex;align-items:center;justify-content:center;color:#fff;padding:0}
+        #gearWin .rl-c.lock{border-color:#3ee0c1;box-shadow:0 0 10px #3ee0c155}
+        #gearWin .rl-c.lock::after{content:'🔒';position:absolute;right:3px;top:1px;font-size:12px}
+        #gearWin .rl-c.win{border-color:#38bdf8;box-shadow:0 0 14px #38bdf8aa}
+        #gearWin .rl-c.spin{filter:blur(1.2px)}
+        #gearWin .rl-b{width:100%;padding:12px;border-radius:14px;font-weight:900;font-size:14px;border:0;margin-top:7px}
+        #gearWin .rl-b:disabled{opacity:.4}
+      </style>
+      <div class="rl-box">
+        <div style="font-weight:900;font-size:17px;color:#7dd3fc">🛠️ 장비·강화 릴</div>
+        <div id="grSub" style="font-size:12px;color:#cbd5e1;margin-top:3px">같은 심볼 3개 이상! ⚔️🛡️💍 장비 획득 · 💪 능력 강화 · 💎 소환석 · 🌟 와일드</div>
+        <div class="rl-grid" id="grGrid"></div>
+        <div id="grRes" style="min-height:44px;font-size:13px;line-height:1.5"></div>
+        <div id="grFoot"></div>
+      </div>`;
+      document.body.appendChild(ov);
+      state.paused = true;
+      const grid = Array.from({ length: 9 }, () => ({ s: grRand(), lock: false }));
+      const cells = []; let spinning = false, respins = 0, ev = null, claimed = false;
+      const gridEl = ov.querySelector('#grGrid');
+      for (let i = 0; i < 9; i++) {
+        const b = document.createElement('button'); b.className = 'rl-c'; b.textContent = grSym(grid[i].s).e;
+        b.addEventListener('click', () => {
+          if (spinning || !ev || claimed) return;
+          const c = grid[i];
+          if (!c.lock && grid.filter(x => x.lock).length >= 1) { showToast('고정은 최대 1칸입니다.'); return; }
+          c.lock = !c.lock; b.classList.toggle('lock', c.lock);
+        });
+        gridEl.appendChild(b); cells.push(b);
+      }
+      const reCost = () => Math.max(1, Math.ceil(grCost() / 2));
+      const lvl = () => Math.min(12, Math.max(1, Math.ceil(state.round / 8)));
+      const close = () => { ov.remove(); state.paused = false; updateHud(); updateInspector(); };
+      const claim = () => {
+        if (claimed || !ev) return; claimed = true;
+        const R = RARITY[ev.ri]; let msg = '';
+        if (['weapon', 'armor', 'acc'].includes(ev.type)) {
+          const it = makeGear(ev.type, ev.ri, lvl()); addInventory([it]); saveProgression();
+          msg = `${GEAR_SLOTS[ev.type].icon} <b style="color:${R.color}">[${R.name}] ${it.name}</b><br><span style="font-size:11px;color:#94a3b8">${gearDesc(it)} · 장비창에서 착용</span>`;
+        } else if (ev.type === 'stat') {
+          const up = ev.n >= 7 ? 3 : ev.n >= 5 ? 2 : 1; state.enhanceLv += up;
+          msg = `💪 <b style="color:#fde047">전체 공격 강화 +${up}레벨</b> (현재 +${state.enhanceLv})`;
+          showToast(`💪 능력 강화! 전체 공격 +${up}레벨`);
+        } else {
+          const gain = 3 * ev.n + ev.ri * 2; state.minerals += gain;
+          msg = `💎 <b style="color:#67e8f9">소환석 +${gain}</b>`;
+        }
+        sfx.fanfare && sfx.fanfare();
+        ov.querySelector('#grRes').innerHTML = msg;
+        const canAgain = state.minerals >= grCost();
+        ov.querySelector('#grFoot').innerHTML = `<button class="rl-b" id="grDone" style="background:#38bdf8;color:#082f49">확인</button>` +
+          (canAgain ? `<button class="rl-b" id="grAgain" style="background:#1e293b;color:#7dd3fc;border:1px solid #38bdf8">한 번 더 (💎 ${grCost()})</button>` : '');
+        ov.querySelector('#grDone').addEventListener('click', close);
+        const ag = ov.querySelector('#grAgain'); if (ag) ag.addEventListener('click', () => { close(); openGearReel(); });
+        updateHud();
+      };
+      const finish = () => {
+        ev = grEval(grid.map(c => c.s));
+        cells.forEach((b, i) => b.classList.toggle('win', ev.hitOk && ev.hit.includes(i)));
+        const R = RARITY[ev.ri];
+        ov.querySelector('#grRes').innerHTML = ev.hitOk
+          ? `<span style="color:#bae6fd">${ev.n}개 일치${ev.line ? ' · 한 줄 완성!' : ''}</span><br>→ <b style="color:${R.color}">[${R.name}] ${GR_NAME[ev.type]}</b>`
+          : `<span style="color:#94a3b8">꽝! 위로상: [일반] 장비</span>`;
+        const canRe = respins < 2 && state.minerals >= reCost();
+        ov.querySelector('#grFoot').innerHTML = `<button class="rl-b" id="grOk" style="background:#38bdf8;color:#082f49">받기</button>` +
+          (respins < 2 ? `<button class="rl-b" id="grRe" ${canRe ? '' : 'disabled'} style="background:#1e293b;color:#5ff0d3;border:1px solid #3ee0c1">🔒 칸을 눌러 고정 → 다시 돌리기 (💎 ${reCost()}) · ${2 - respins}회</button>` : '');
+        ov.querySelector('#grOk').addEventListener('click', claim);
+        const re = ov.querySelector('#grRe'); if (re) re.addEventListener('click', () => { state.minerals -= reCost(); respins++; updateHud(); spin(); });
+        updateHud();
+      };
+      const spin = () => {
+        spinning = true; ev = null;
+        ov.querySelector('#grFoot').innerHTML = ''; ov.querySelector('#grRes').textContent = '돌아가는 중…';
+        cells.forEach(b => b.classList.remove('win'));
+        const fin = grid.map(c => c.lock ? c.s : grRand()); const t0 = performance.now();
+        const stop = i => 450 + (i % 3) * 230 + Math.floor(i / 3) * 40;
+        const tick = () => {
+          const el = performance.now() - t0; let done = true;
+          grid.forEach((c, i) => {
+            if (c.lock) return;
+            if (el < stop(i)) { c.s = grRand(); cells[i].classList.add('spin'); done = false; } else { c.s = fin[i]; cells[i].classList.remove('spin'); }
+            cells[i].textContent = grSym(c.s).e;
+          });
+          if (Math.floor(el / 80) !== Math.floor((el - 16) / 80)) sfx.tone({ f1: 450 + Math.random() * 300, type: 'square', dur: 0.03, vol: 0.04 });
+          if (!done) requestAnimationFrame(tick); else { spinning = false; grid.forEach((c, i) => { c.lock = false; cells[i].classList.remove('lock'); }); finish(); }
+        };
+        requestAnimationFrame(tick);
       };
       spin();
     }
@@ -5628,7 +5760,7 @@
 
       const cs = arena.comboShrine;
       if (Math.hypot(px - cs.x, py - cs.y) <= cs.r + 10) {
-        openHiddenModal();
+        openGearReel();
         return;
       }
 
@@ -5680,6 +5812,9 @@
       } else if (e.code === 'F3') {
         e.preventDefault();
         openHiddenModal();
+      } else if (e.code === 'F4') {
+        e.preventDefault();
+        openGearReel();
       }
     });
 
@@ -5905,7 +6040,7 @@
       state.xpGain = 0;
       state.perk = { atk: 0, aspd: 0, cri: 0, hp: 0, skill: 0, blast: 0 };
       state.relics = []; state.syn = []; state.ult = 0; state.aiming = false; state.aimPos = null; state.meteors = []; state.bossKilledRound = 0;
-      state.freeDraws = 0; state.drawCount = 0; state.slayerBuilt = 0; state.evt = null;
+      state.freeDraws = 0; state.drawCount = 0; state.gearSpins = 0; state.slayerBuilt = 0; state.evt = null;
       state.floatTexts = [];
 
       document.getElementById('titleScreen').classList.add('hidden');
