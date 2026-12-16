@@ -37,6 +37,7 @@
   
   
   
+  
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#070a12" />
@@ -1634,36 +1635,48 @@
         bgCtx.closePath();
       };
 
-      // 바깥 바닥 (통로 바깥쪽: 약간 어둡게)
+      // 바깥: 극장 벨벳 커튼 바닥
       const outG = bgCtx.createLinearGradient(0, 0, w, h);
-      outG.addColorStop(0, '#a99f8b'); outG.addColorStop(1, '#978c78');
+      outG.addColorStop(0, '#5b1224'); outG.addColorStop(1, '#2e0a16');
       bgCtx.fillStyle = outG;
       bgCtx.fillRect(0, 0, w, h);
+      bgCtx.fillStyle = 'rgba(0,0,0,0.16)';
+      for (let x = 0; x < w; x += 18) bgCtx.fillRect(x, 0, 6, h);
+      bgCtx.fillStyle = 'rgba(255,200,200,0.05)';
+      for (let x = 9; x < w; x += 18) bgCtx.fillRect(x, 0, 3, h);
 
-      // 안쪽 바닥 (유닛 배치 구역: 밝게)
+      // 안쪽: 무대 마루 + 스포트라이트
       const inG = bgCtx.createLinearGradient(0, 0, w, h);
-      inG.addColorStop(0, '#dcd6c7'); inG.addColorStop(0.5, '#e4dfd2'); inG.addColorStop(1, '#cfc7b6');
+      inG.addColorStop(0, '#c08a55'); inG.addColorStop(0.5, '#a9763f'); inG.addColorStop(1, '#8f6030');
       trace(); bgCtx.fillStyle = inG; bgCtx.fill();
 
       bgCtx.save();
       trace(); bgCtx.clip();
-      bgCtx.strokeStyle = 'rgba(120, 113, 102, 0.28)';
-      bgCtx.lineWidth = 2;
+      bgCtx.strokeStyle = 'rgba(52, 28, 10, 0.38)'; bgCtx.lineWidth = 1.4;
+      for (let y = 0, r = 0; y < h; y += 20, r++) {
+        bgCtx.beginPath(); bgCtx.moveTo(0, y); bgCtx.lineTo(w, y); bgCtx.stroke();
+        for (let x = (r % 3) * 53 + 20; x < w; x += 160) { bgCtx.beginPath(); bgCtx.moveTo(x, y); bgCtx.lineTo(x, y + 20); bgCtx.stroke(); }
+      }
       const cx = w * 0.5, cy = h * 0.5;
-      [65, 125, 190].forEach(rad => { bgCtx.beginPath(); bgCtx.arc(cx, cy, rad, 0, Math.PI * 2); bgCtx.stroke(); });
-      bgCtx.beginPath();
-      bgCtx.moveTo(0, cy); bgCtx.lineTo(w, cy); bgCtx.moveTo(cx, 0); bgCtx.lineTo(cx, h);
-      bgCtx.stroke();
+      [[cx, cy, 190], [w * 0.22, h * 0.3, 110], [w * 0.78, h * 0.68, 110]].forEach(([px, py, pr]) => {
+        const sg = bgCtx.createRadialGradient(px, py, 2, px, py, pr);
+        sg.addColorStop(0, 'rgba(255, 244, 200, 0.42)'); sg.addColorStop(0.6, 'rgba(255, 230, 170, 0.14)'); sg.addColorStop(1, 'rgba(255, 230, 170, 0)');
+        bgCtx.fillStyle = sg; bgCtx.beginPath(); bgCtx.arc(px, py, pr, 0, Math.PI * 2); bgCtx.fill();
+      });
+      bgCtx.strokeStyle = 'rgba(253, 224, 71, 0.38)'; bgCtx.lineWidth = 2.5;
+      [65, 125].forEach(rad => { bgCtx.beginPath(); bgCtx.arc(cx, cy, rad, 0, Math.PI * 2); bgCtx.stroke(); });
+      bgCtx.fillStyle = 'rgba(253, 224, 71, 0.3)'; bgCtx.font = '900 26px sans-serif'; bgCtx.textAlign = 'center'; bgCtx.textBaseline = 'middle';
+      bgCtx.fillText('★', cx, cy);
       bgCtx.restore();
 
       // 몬스터 통로: 연한 형광 테두리 + 길 + 중앙 점선 + 방향 화살표
       bgCtx.save();
       bgCtx.lineJoin = 'round'; bgCtx.lineCap = 'round';
-      bgCtx.shadowColor = '#fb7185'; bgCtx.shadowBlur = 12;
-      trace(); bgCtx.strokeStyle = '#f43f5e'; bgCtx.lineWidth = band + 4; bgCtx.stroke();
+      bgCtx.shadowColor = '#f59e0b'; bgCtx.shadowBlur = 12;
+      trace(); bgCtx.strokeStyle = '#d97706'; bgCtx.lineWidth = band + 4; bgCtx.stroke();
       bgCtx.shadowBlur = 0;
-      trace(); bgCtx.strokeStyle = '#fda4af'; bgCtx.lineWidth = band + 1.5; bgCtx.stroke();
-      trace(); bgCtx.strokeStyle = '#a98d5a'; bgCtx.lineWidth = band - 1; bgCtx.stroke();
+      trace(); bgCtx.strokeStyle = '#fde68a'; bgCtx.lineWidth = band + 1.5; bgCtx.stroke();
+      trace(); bgCtx.strokeStyle = '#7f1d2d'; bgCtx.lineWidth = band - 1; bgCtx.stroke();
       trace(); bgCtx.strokeStyle = 'rgba(255, 240, 200, 0.18)'; bgCtx.lineWidth = band - 9; bgCtx.stroke();
       bgCtx.setLineDash([6, 8]);
       trace(); bgCtx.strokeStyle = 'rgba(255, 244, 214, 0.6)'; bgCtx.lineWidth = 1.6; bgCtx.stroke();
@@ -2031,7 +2044,7 @@
       state.effects.push({ kind: 'ring', x: en.x, y: en.y, r: 150, color: BOSSES[bi].color, life: 0.9, maxLife: 0.9 });
       state.enemyShots.push({ kind: 'ring', x: en.x, y: en.y, r: 170, life: 0.9, max: 0.9, rgb: hexToRgb(BOSSES[bi].color) });
       state.roundTimer += 20; state.maxRoundTimer += 20;
-      setTimeout(() => { if (state.running) { showToast(`👑 보스 등장! ${BOSSES[bi].icon} ${BOSSES[bi].name} — 처치하면 장비 확정 보상`); sfx.roar(); if (state.floatTexts.length < 22) state.floatTexts.push({ x: en.x, y: en.y - 50, text: '크아아아앙!!', color: BOSSES[bi].color, life: 1.4 }); } }, 500);
+      vib([120, 60, 120]); setTimeout(() => { if (state.running) { showToast(`👑 보스 등장! ${BOSSES[bi].icon} ${BOSSES[bi].name} — 처치하면 장비 확정 보상`); sfx.roar(); if (state.floatTexts.length < 22) state.floatTexts.push({ x: en.x, y: en.y - 50, text: '크아아아앙!!', color: BOSSES[bi].color, life: 1.4 }); } }, 500);
     }
     function bossTick(en, dt) {
       const B = BOSSES[en.bossIdx];
@@ -2087,6 +2100,7 @@
       }
     }
     function onBossKilled(en) {
+      metaEv('boss'); vib([60, 40, 90]);
       const r = state.round, lvl = Math.min(12, Math.ceil(r / 10));
       progression.bossKills = (progression.bossKills || 0) + 1;
       state.bossKilledRound = r;
@@ -3065,8 +3079,9 @@
       if (document.getElementById('gearWin') || document.getElementById('drawWin')) return;
       if (!state.running) return;
       const c0 = grCost();
-      if (state.minerals < c0) { showToast(`소환석이 부족합니다 (필요: 💎 ${c0})`); return; }
-      state.minerals -= c0; state.gearSpins = (state.gearSpins || 0) + 1; updateHud();
+      const useFree = META.freeSpins > 0;
+      if (!useFree && state.minerals < c0) { showToast(`소환석이 부족합니다 (필요: 💎 ${c0})`); return; }
+      if (useFree) { META.freeSpins--; metaSave(); showToast('🛠️ 무료 릴 사용!'); } else state.minerals -= c0; state.gearSpins = (state.gearSpins || 0) + 1; updateHud();
       const ov = document.createElement('div');
       ov.id = 'gearWin';
       ov.style.cssText = 'position:fixed;inset:0;z-index:80;background:rgba(2,6,23,.9);display:flex;align-items:center;justify-content:center;padding:14px';
@@ -3110,7 +3125,7 @@
         if (claimed || !ev) return; claimed = true;
         const R = RARITY[ev.ri]; let msg = '';
         if (['weapon', 'armor', 'acc'].includes(ev.type)) {
-          const it = makeGear(ev.type, ev.ri, lvl()); addInventory([it]); saveProgression();
+          const it = makeGear(ev.type, ev.ri, lvl()); addInventory([it]); saveProgression(); if (ev.ri === 3) { metaEv('legend'); vib([50, 40, 50, 40, 120]); } else if (ev.ri >= 2) vib(60);
           msg = `${GEAR_SLOTS[ev.type].icon} <b style="color:${R.color}">[${R.name}] ${it.name}</b><br><span style="font-size:11px;color:#94a3b8">${gearDesc(it)} · 장비창에서 착용</span>`;
         } else if (ev.type === 'stat') {
           const up = ev.n >= 7 ? 3 : ev.n >= 5 ? 2 : 1; state.enhanceLv += up;
@@ -3313,7 +3328,7 @@
     }
 
     function mergeSameGradeUnits() {
-      sfx.unlock();
+      sfx.unlock(); metaEv('merge');
       const order = ['low', 'mid', 'high', 'top'];
       const selU = state.units.find(u => u.uid === state.selectedUid);
       const selIdx = selU ? order.indexOf(selU.tierId) : -1;
@@ -4491,12 +4506,13 @@
       const ident = !v25On();
       const A = ident ? { x: pr.x, y: pr.y, s: 1 } : camP(pr.x, pr.y);
       const B = ident ? { x: pr.tx, y: pr.ty, s: 1 } : camP(pr.tx, pr.ty);
-      const sc = (A.s + B.s) / 2;
+      if (state.projectiles.length > 36 && pr.kind === 'rapid' && ((pr.x | 0) & 1)) return;
+      const sc = (A.s + B.s) / 2 * 0.72;
       const ax = A.x, ay = A.y - (ident ? 0 : 10 * A.s), bx = B.x, by = B.y - (ident ? 0 : 6 * B.s);
       if (!pr.max) pr.max = Math.max(pr.life, 0.05);
       const p = Math.min(1, Math.max(0, 1 - pr.life / pr.max));
       const dx = bx - ax, dy = by - ay, dist = Math.hypot(dx, dy) || 1, nx = -dy / dist, ny = dx / dist, ang = Math.atan2(dy, dx);
-      const col = pr.color || '#fbbf24', crit = pr.isCrit, k = crit ? 1.35 : 1;
+      const col = pr.color || '#fbbf24', crit = pr.isCrit, k = crit ? 1.15 : 1;
       const pt = (t, arc) => ({ x: ax + dx * t, y: ay + dy * t - (arc || 0) * 4 * t * (1 - t) });
       ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
       const glow = (c, b) => { ctx.shadowColor = c; ctx.shadowBlur = b; };
@@ -6042,6 +6058,7 @@
       state.relics = []; state.syn = []; state.ult = 0; state.aiming = false; state.aimPos = null; state.meteors = []; state.bossKilledRound = 0;
       state.freeDraws = 0; state.drawCount = 0; state.gearSpins = 0; state.slayerBuilt = 0; state.evt = null;
       state.floatTexts = [];
+      metaOnMatchStart();
 
       document.getElementById('titleScreen').classList.add('hidden');
       document.getElementById('endModal').classList.add('hidden');
@@ -6368,6 +6385,156 @@
       };
       drawP();
     }
+    // ═════════ 재방문 시스템: 출석 · 일일 미션 · 업적 · 가이드 · 진동 · 기록 카드 ═════════
+    const META_KEY = 'starreel_meta_v1';
+    const META = (() => {
+      const d = { date: '', streak: 0, attDate: '', mDate: '', missions: [], gems: 0, freeSpins: 0, ach: {}, st: { summons: 0, kills: 0, spins: 0, merges: 0, games: 0, legend: 0 }, tut: 0, vib: 1 };
+      try { const m = JSON.parse(localStorage.getItem(META_KEY) || 'null'); if (m && typeof m === 'object') { Object.assign(d, m); d.st = Object.assign({ summons: 0, kills: 0, spins: 0, merges: 0, games: 0, legend: 0 }, m.st || {}); d.ach = m.ach || {}; d.missions = Array.isArray(m.missions) ? m.missions : []; } } catch (e) {}
+      return d;
+    })();
+    const metaSave = () => { try { localStorage.setItem(META_KEY, JSON.stringify(META)); } catch (e) {} };
+    const todayStr = () => { const t = new Date(); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
+    const yesterdayStr = () => { const t = new Date(Date.now() - 864e5); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
+    function vib(p) { try { if (META.vib && navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
+    // 출석 보상표 (7일 주기)
+    const ATT_REWARDS = [{ g: 5, t: '💎5' }, { g: 8, t: '💎8' }, { s: 1, t: '🛠️릴1' }, { g: 12, t: '💎12' }, { s: 2, t: '🛠️릴2' }, { g: 20, t: '💎20' }, { g: 30, s: 3, t: '💎30+릴3' }];
+    const MISSION_POOL = [
+      { k: 'summon', n: 8, t: '유닛 8회 소환하기', g: 4 }, { k: 'summon', n: 20, t: '유닛 20회 소환하기', g: 7 },
+      { k: 'kill', n: 150, t: '몬스터 150기 처치', g: 4 }, { k: 'kill', n: 500, t: '몬스터 500기 처치', g: 8 },
+      { k: 'round', n: 20, t: '한 판에서 20라운드 도달', g: 6 }, { k: 'round', n: 40, t: '한 판에서 40라운드 도달', g: 10 },
+      { k: 'spin', n: 3, t: '장비 릴 3회 돌리기', g: 5 }, { k: 'merge', n: 3, t: '동급합성 3회', g: 5 }, { k: 'boss', n: 2, t: '보스 2마리 처치', g: 6, s: 1 }
+    ];
+    function metaDaily() {
+      const td = todayStr();
+      if (META.mDate !== td) {
+        let seed = 0; for (const ch of td) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+        const idx = []; while (idx.length < 3) { seed = (seed * 1103515245 + 12345) >>> 0; const i = (seed >>> 8) % MISSION_POOL.length; if (!idx.some(j => MISSION_POOL[j].k === MISSION_POOL[i].k)) idx.push(i); }
+        META.missions = idx.map(i => ({ i, p: 0, c: false })); META.mDate = td; metaSave();
+      }
+    }
+    const attCanClaim = () => META.attDate !== todayStr();
+    function attClaim() {
+      if (!attCanClaim()) return;
+      META.streak = (META.attDate === yesterdayStr()) ? META.streak + 1 : 1; META.attDate = todayStr();
+      const R = ATT_REWARDS[(META.streak - 1) % 7]; META.gems += R.g || 0; META.freeSpins += R.s || 0; metaSave();
+      showToast(`📅 출석 ${META.streak}일차! ${R.t} 받음 (다음 판에 적용)`); vib([30, 40, 30]);
+    }
+    function metaEv(k, n) {
+      n = n || 1; const st = META.st;
+      if (k === 'summon') st.summons += n; else if (k === 'kill') st.kills += n; else if (k === 'spin') st.spins += n; else if (k === 'merge') st.merges += n; else if (k === 'legend') st.legend += n;
+      metaDaily();
+      for (const m of META.missions) { const M = MISSION_POOL[m.i]; if (m.c || M.k !== k) continue; if (k === 'round') m.p = Math.max(m.p, n); else m.p += n; if (m.p >= M.n && !m.n2) { m.n2 = 1; showToast(`🎯 미션 달성! ${M.t} — 기록 탭에서 받기`); vib(40); } }
+    }
+    const ACH = [
+      { id: 'g1', n: '🎭 첫 막이 오르다', d: '한 판 플레이', f: () => META.st.games, goal: 1, g: 5 },
+      { id: 's100', n: '🎲 100번의 소환', d: '유닛 소환 100회', f: () => META.st.summons, goal: 100, g: 10 },
+      { id: 's1000', n: '🎲 천 번의 소환', d: '유닛 소환 1000회', f: () => META.st.summons, goal: 1000, g: 30 },
+      { id: 'k1000', n: '⚔️ 처치왕', d: '몬스터 1,000기 처치', f: () => META.st.kills, goal: 1000, g: 10 },
+      { id: 'k10000', n: '⚔️ 학살자', d: '몬스터 10,000기 처치', f: () => META.st.kills, goal: 10000, g: 40 },
+      { id: 'r30', n: '🏁 30라운드', d: '최고 30라운드 도달', f: () => progression.bestRound || 0, goal: 30, g: 10 },
+      { id: 'r50', n: '🏁 50라운드', d: '최고 50라운드 도달', f: () => progression.bestRound || 0, goal: 50, g: 20 },
+      { id: 'r70', n: '🏁 70라운드', d: '최고 70라운드 도달', f: () => progression.bestRound || 0, goal: 70, g: 40 },
+      { id: 'r100', n: '👑 100라운드', d: '최고 100라운드 도달', f: () => progression.bestRound || 0, goal: 100, g: 80 },
+      { id: 'b10', n: '👹 보스 사냥꾼', d: '보스 10마리 처치', f: () => progression.bossKills || 0, goal: 10, g: 15 },
+      { id: 'b50', n: '👹 보스 학살자', d: '보스 50마리 처치', f: () => progression.bossKills || 0, goal: 50, g: 40 },
+      { id: 'sp30', n: '🛠️ 장비 릴 마스터', d: '장비 릴 30회', f: () => META.st.spins, goal: 30, g: 15, s: 3 },
+      { id: 'lg1', n: '🌟 전설의 장인', d: '전설 장비 1개 획득', f: () => META.st.legend, goal: 1, g: 20 },
+      { id: 'c50', n: '📖 도감 수집가', d: '유닛 50종 발견', f: () => Object.keys(progression.seen || {}).length, goal: 50, g: 20 },
+      { id: 'c150', n: '📖 도감 박사', d: '유닛 150종 발견', f: () => Object.keys(progression.seen || {}).length, goal: 150, g: 50 }
+    ];
+    const achReady = a => !META.ach[a.id] && a.f() >= a.goal;
+    function metaBadge() {
+      metaDaily();
+      const n = (attCanClaim() ? 1 : 0) + META.missions.filter(m => !m.c && m.p >= MISSION_POOL[m.i].n).length + ACH.filter(achReady).length;
+      const b = document.querySelector('.lobby-tabs button[data-t="meta"]'); if (b) b.textContent = '📅 기록' + (n ? ` 🔴${n}` : '');
+    }
+    function metaOnMatchStart() {
+      META.st.games++;
+      if (META.gems > 0) { state.minerals += META.gems; showToast(`🎁 보상 💎+${META.gems} 적용!`); META.gems = 0; }
+      if (META._lr === undefined) META._lr = 0; META._lr = 0;
+      metaSave();
+    }
+    // 전투 중 변화 감시
+    let _mw = { d: 0, k: 0, s: 0, r: 0 };
+    setInterval(() => {
+      if (!state.running) { _mw = { d: 0, k: 0, s: 0, r: 0 }; return; }
+      const d = state.drawCount || 0, k = state.kills || 0, s = state.gearSpins || 0, r = state.round || 0;
+      if (d > _mw.d) metaEv('summon', d - _mw.d); if (k > _mw.k) metaEv('kill', k - _mw.k); if (s > _mw.s) metaEv('spin', s - _mw.s); if (r > _mw.r) metaEv('round', r);
+      _mw = { d: Math.max(d, 0), k: Math.max(k, 0), s: Math.max(s, 0), r: Math.max(r, 0) };
+      if (Math.random() < 0.15) metaSave();
+    }, 500);
+    // ── 첫 판 가이드 ──
+    const COACH = [
+      { t: '① 지도의 <b>소환 제단</b>(오른쪽 아래 원)을 눌러 유닛을 소환해 보세요!', ok: () => (state.drawCount || 0) >= 1 },
+      { t: '② 유닛을 <b>3기</b> 이상 모으세요. 같은 등급은 아래 <b>동급합성</b>으로 더 강해져요.', ok: () => state.units.length >= 3 && (state.drawCount || 0) >= 3 },
+      { t: '③ 지도의 <b>장비 릴</b>(파란 원)을 눌러 장비와 강화를 뽑아 보세요!', ok: () => (state.gearSpins || 0) >= 1 },
+      { t: '④ 유닛을 누르면 <b>액션 발동</b>! 🔮 히든조합으로 더 강한 유닛도 만들 수 있어요. 행운을 빌어요 🎭', ok: null, wait: 9000 }
+    ];
+    let coachEl = null, coachT0 = 0;
+    function coachTick() {
+      if (META.tut >= COACH.length || !state.running) { if (coachEl) { coachEl.remove(); coachEl = null; } return; }
+      const S = COACH[META.tut];
+      if (!coachEl) {
+        coachEl = document.createElement('div');
+        coachEl.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:104px;z-index:60;max-width:92%;width:340px;background:linear-gradient(135deg,#78350f,#451a03);border:2px solid #fbbf24;border-radius:16px;padding:10px 12px;color:#fef3c7;font-size:13px;font-weight:700;line-height:1.45;box-shadow:0 6px 24px #000a;display:flex;gap:8px;align-items:center';
+        coachEl.innerHTML = '<div id="coachTx" style="flex:1"></div><button id="coachSkip" style="flex:none;font-size:11px;padding:4px 8px;border-radius:8px;background:#0006;color:#fde68a;border:1px solid #fbbf2466">건너뛰기</button>';
+        document.body.appendChild(coachEl);
+        coachEl.querySelector('#coachSkip').addEventListener('click', () => { META.tut = 99; metaSave(); });
+        coachT0 = performance.now(); coachEl._s = -1;
+      }
+      if (coachEl._s !== META.tut) { coachEl._s = META.tut; coachEl.querySelector('#coachTx').innerHTML = S.t; coachT0 = performance.now(); }
+      const el = performance.now() - coachT0;
+      if ((S.ok && S.ok()) || (!S.ok && el > (S.wait || 8000)) || (S.ok && el > 70000)) { META.tut++; metaSave(); }
+    }
+    setInterval(coachTick, 700);
+    // ── 기록 카드 ──
+    function makeRecordCard() {
+      const c = document.createElement('canvas'); c.width = 720; c.height = 960; const g = c.getContext('2d');
+      const bg = g.createLinearGradient(0, 0, 720, 960); bg.addColorStop(0, '#3b0a1a'); bg.addColorStop(1, '#0b1020'); g.fillStyle = bg; g.fillRect(0, 0, 720, 960);
+      g.strokeStyle = '#fbbf24'; g.lineWidth = 8; g.strokeRect(18, 18, 684, 924); g.lineWidth = 2; g.strokeRect(34, 34, 652, 892);
+      g.textAlign = 'center'; g.fillStyle = '#fde68a'; g.font = '900 46px sans-serif'; g.fillText('🎭 별빛 릴 디펜스', 360, 110);
+      g.fillStyle = '#fbbf24'; g.font = '700 22px sans-serif'; g.fillText('STARLIGHT THEATER · 나의 기록', 360, 152);
+      let pic = null; try { const u = state.units.slice().sort((a, b) => TIER_ORDER.indexOf(b.tierId) - TIER_ORDER.indexOf(a.tierId))[0]; pic = HERO_IMGS[unitMonIdx(u || { id: 'x', name: 'x', tierId: 'low' })]; } catch (e) {}
+      if (!pic) { try { pic = HERO_IMGS[Math.floor(Math.random() * 30)]; } catch (e) {} }
+      if (pic && pic.complete && pic.naturalWidth) { const h = 360, w = h * pic.naturalWidth / pic.naturalHeight; g.drawImage(pic, 360 - w / 2, 180, w, h); }
+      const rows = [['🏁 최고 라운드', (progression.bestRound || 0) + 'R'], ['👹 보스 처치', (progression.bossKills || 0) + '마리'], ['⚔️ 누적 처치', META.st.kills.toLocaleString() + '기'], ['🎲 누적 소환', META.st.summons.toLocaleString() + '회'], ['📖 도감 발견', Object.keys(progression.seen || {}).length + ' / 200'], ['📅 연속 출석', META.streak + '일']];
+      g.font = '800 30px sans-serif'; rows.forEach((r, i) => { const y = 600 + i * 52; g.textAlign = 'left'; g.fillStyle = '#cbd5e1'; g.fillText(r[0], 110, y); g.textAlign = 'right'; g.fillStyle = '#fff7b0'; g.fillText(r[1], 610, y); });
+      g.textAlign = 'center'; g.fillStyle = '#94a3b8'; g.font = '600 20px sans-serif'; g.fillText(todayStr() + ' · 당신도 막을 올려 보세요!', 360, 922);
+      return c;
+    }
+    async function shareRecordCard() {
+      const c = makeRecordCard();
+      const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+      if (!blob) { showToast('기록 카드를 만들지 못했어요'); return; }
+      const file = new File([blob], 'starreel-record.png', { type: 'image/png' });
+      try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: '별빛 릴 디펜스 내 기록' }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'starreel-record.png'; document.body.appendChild(a); a.click(); a.remove(); showToast('📸 기록 카드를 저장했어요');
+    }
+    // ── 로비 '기록' 탭 ──
+    function buildMetaBlock() {
+      const box = document.createElement('div'); box.id = 'metaBox'; box.className = 'space-y-3';
+      const render = () => {
+        metaDaily();
+        let h = `<style>#metaBox .mc{background:rgba(15,23,42,.88);border:1px solid rgba(251,191,36,.4);border-radius:16px;padding:10px 12px}#metaBox h4{font-weight:900;color:#fde68a;font-size:14px;margin-bottom:6px}#metaBox .bt{padding:6px 12px;border-radius:10px;font-weight:900;font-size:12px;background:#f59e0b;color:#1c1917;border:0}#metaBox .bt:disabled{background:#334155;color:#94a3b8}#metaBox .row{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid #ffffff12;font-size:12px;color:#e2e8f0}#metaBox .bar{height:6px;border-radius:9px;background:#0f172a;overflow:hidden;margin-top:3px}#metaBox .bar i{display:block;height:100%;background:linear-gradient(90deg,#f59e0b,#fde047)}</style>`;
+        const can = attCanClaim(), nextDay = can ? ((META.attDate === yesterdayStr() ? META.streak : 0) % 7) : (META.streak - 1) % 7;
+        h += `<div class="mc"><h4>📅 출석 체크 · 연속 ${META.streak}일</h4><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px">` +
+          ATT_REWARDS.map((R, i) => { const done = !can ? i <= nextDay : i < nextDay; const cur = can && i === nextDay; return `<div style="text-align:center;font-size:10px;font-weight:800;padding:6px 1px;border-radius:9px;border:1px solid ${cur ? '#fde047' : '#334155'};background:${done ? '#78350f' : '#0b1020'};color:${done ? '#fde68a' : '#94a3b8'}">${i + 1}일<br>${R.t}${done ? '<br>✔' : ''}</div>`; }).join('') +
+          `</div><button class="bt" id="mAtt" style="margin-top:8px;width:100%" ${can ? '' : 'disabled'}>${can ? '🎁 오늘 출석 보상 받기' : '✔ 오늘 출석 완료'}</button>` +
+          (META.gems || META.freeSpins ? `<div style="font-size:11px;color:#7dd3fc;margin-top:5px">🎁 다음 판 시작 시 적용: 💎+${META.gems}${META.freeSpins ? ` · 🛠️ 무료 릴 ${META.freeSpins}회 보유` : ''}</div>` : '') + `</div>`;
+        h += `<div class="mc"><h4>🎯 오늘의 미션 (매일 갱신)</h4>` + META.missions.map((m, i) => { const M = MISSION_POOL[m.i], p = Math.min(M.n, m.p), done = p >= M.n; return `<div class="row"><div style="flex:1"><div style="font-weight:800">${M.t}</div><div class="bar"><i style="width:${p / M.n * 100}%"></i></div><div style="font-size:10px;color:#94a3b8">${p} / ${M.n}</div></div><button class="bt mClaim" data-i="${i}" ${done && !m.c ? '' : 'disabled'}>${m.c ? '완료' : `💎${M.g}${M.s ? '+릴' : ''}`}</button></div>`; }).join('') + `</div>`;
+        h += `<div class="mc"><h4>🏆 업적</h4>` + ACH.map(a => { const v = Math.min(a.goal, a.f()), cl = META.ach[a.id]; return `<div class="row"><div style="flex:1"><div style="font-weight:800">${a.n} <span style="color:#94a3b8;font-weight:600">· ${a.d}</span></div><div class="bar"><i style="width:${v / a.goal * 100}%"></i></div><div style="font-size:10px;color:#94a3b8">${v.toLocaleString()} / ${a.goal.toLocaleString()}</div></div><button class="bt aClaim" data-id="${a.id}" ${achReady(a) ? '' : 'disabled'}>${cl ? '완료' : `💎${a.g}${a.s ? '+릴' : ''}`}</button></div>`; }).join('') + `</div>`;
+        h += `<div class="mc" style="display:flex;gap:8px"><button class="bt" id="mCard" style="flex:1;padding:10px">📸 내 기록 카드 공유</button><button class="bt" id="mVib" style="flex:1;padding:10px;background:#1e293b;color:#fde68a;border:1px solid #f59e0b">📳 진동 ${META.vib ? 'ON' : 'OFF'}</button></div>`;
+        box.innerHTML = h;
+        box.querySelector('#mAtt').onclick = () => { attClaim(); render(); metaBadge(); };
+        box.querySelectorAll('.mClaim').forEach(b => b.onclick = () => { const m = META.missions[+b.dataset.i], M = MISSION_POOL[m.i]; if (m.c || m.p < M.n) return; m.c = true; META.gems += M.g; META.freeSpins += M.s || 0; metaSave(); vib(30); render(); metaBadge(); });
+        box.querySelectorAll('.aClaim').forEach(b => b.onclick = () => { const a = ACH.find(x => x.id === b.dataset.id); if (!achReady(a)) return; META.ach[a.id] = 1; META.gems += a.g; META.freeSpins += a.s || 0; metaSave(); vib(30); render(); metaBadge(); });
+        box.querySelector('#mCard').onclick = shareRecordCard;
+        box.querySelector('#mVib').onclick = () => { META.vib = META.vib ? 0 : 1; metaSave(); if (META.vib) vib(60); render(); };
+      };
+      box._render = render; render();
+      return box;
+    }
+    window.__metaBlock = buildMetaBlock();
     {
       // ── 로비 탭 구성: 무대 / 배우 / 설정 ──
       const $ = id => document.getElementById(id);
@@ -6379,25 +6546,27 @@
       const actors = mk('grid grid-cols-2 gap-2'), sets = mk('grid grid-cols-2 gap-2');
       actors.appendChild($('lobbyCodexBtn')); actors.appendChild($('lobbyRuneUpgBtn'));
       sets.appendChild($('installAppBtn')); sets.appendChild($('resetProgBtn'));
-      [actors, sets].forEach(el => box.appendChild(el));
+      [actors, sets].forEach(el => box.appendChild(el)); box.appendChild(window.__metaBlock);
       const heroBlock = $('heroBar').closest('.rounded-2xl');
       const tabs = {
         stage: [$('modeGrid').parentElement, $('diffGrid').parentElement, $('mapGrid').parentElement, $('subModeGrid').closest('.grid')],
         actor: [heroBlock, actors, runeBlock],
-        set: [$('reelToggle').closest('label'), $('viewGrid').parentElement, $('perfGrid').parentElement, sets]
+        set: [$('reelToggle').closest('label'), $('viewGrid').parentElement, $('perfGrid').parentElement, sets],
+        meta: [window.__metaBlock]
       };
       const nav = document.createElement('nav'); nav.className = 'lobby-tabs';
-      const names = [['stage', '🎭 무대'], ['actor', '🧙 배우'], ['set', '⚙️ 설정']];
+      const names = [['stage', '🎭 무대'], ['actor', '🧙 배우'], ['meta', '📅 기록'], ['set', '⚙️ 설정']];
       const show = (id) => {
         for (const k in tabs) tabs[k].forEach(el => el.classList.toggle('lobby-hide', k !== id));
         nav.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === id));
         try { localStorage.setItem('starreel_lobbytab_v1', id); } catch (e) {}
+        if (id === 'meta') window.__metaBlock._render();
         $('titleScreen').scrollTo({ top: 0 });
       };
       names.forEach(([id, label]) => { const b = document.createElement('button'); b.dataset.t = id; b.textContent = label; b.addEventListener('click', () => show(id)); nav.appendChild(b); });
       $('titleScreen').appendChild(nav);
       let first = 'stage'; try { first = localStorage.getItem('starreel_lobbytab_v1') || 'stage'; } catch (e) {}
-      show(tabs[first] ? first : 'stage');
+      show(tabs[first] ? first : 'stage'); metaBadge();
     }
     {
       // ── 전투 하단 메뉴 접기 ──
