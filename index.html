@@ -34,6 +34,8 @@
   
   
   
+  
+  
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#070a12" />
@@ -138,6 +140,7 @@
     .lobby-tabs button.on { background: linear-gradient(#fbbf24, #f59e0b); color: #1c0a02; border-color: #fde68a; box-shadow: 0 0 12px rgba(251,191,36,.6); }
     .cmd-toggle { width: 100%; padding: 1px 0; font-size: 10px; font-weight: 900; color: #fde68a; background: linear-gradient(#4a0f1a, #2a0a12); border: 1px solid rgba(251,191,36,.35); border-radius: 8px; }
     @media (prefers-reduced-motion: reduce) { .spot, .marquee::before { animation: none; } }
+      #selPortrait{width:40px;height:40px;border-radius:10px;overflow:hidden}
   </style>
 </head>
 <body class="flex flex-col w-full h-[100dvh] overflow-hidden bg-[#070a12]">
@@ -2261,7 +2264,7 @@
       return String(Math.round(n));
     }
     function hitJuice(en, dmg, isCrit, color) {
-      if (state.floatTexts.length < 42 && (isCrit || Math.random() < 0.75)) {
+      if (state.floatTexts.length < [30, 18, 8][PERF.lvl] && (isCrit ? Math.random() < [1, 0.6, 0.3][PERF.lvl] : Math.random() < [0.5, 0.3, 0.1][PERF.lvl])) {
         state.floatTexts.push({ x: en.x + (Math.random() - 0.5) * 14, y: en.y - 10, text: fmtNum(dmg) + (isCrit ? '!' : ''), color: isCrit ? '#fde047' : '#f8fafc', life: isCrit ? 0.75 : 0.5, size: isCrit ? 15 : 10 });
       }
       const n = isCrit ? 8 : 3;
@@ -2984,7 +2987,7 @@
         if (guaranteed && TIER_ORDER.indexOf(ev.tier) < 2) { ev.tier = 'high'; ev.note += ' 🌟보장'; }
         const pool = UNITS_BY_TIER[ev.tier]; tpl = pool[Math.floor(Math.random() * pool.length)];
         cells.forEach((b, i) => b.classList.toggle('win', ev.hit.includes(i)));
-        ov.querySelector('#rlRes').innerHTML = `<span style="color:#fde68a">${ev.note}</span><br>→ <b style="color:${TIER_COLOR[ev.tier]}">[${TIER_LABEL[ev.tier]}] ${tpl.name}</b>${ev.gain ? ` · 💰 +💎${ev.gain}` : ''}`;
+        ov.querySelector('#rlRes').innerHTML = `${heroThumb(tpl, 64, 'display:block;margin:0 auto 2px;filter:drop-shadow(0 0 8px ' + TIER_COLOR[ev.tier] + ')')}<span style="color:#fde68a">${ev.note}</span><br>→ <b style="color:${TIER_COLOR[ev.tier]}">[${TIER_LABEL[ev.tier]}] ${tpl.name}</b>${ev.gain ? ` · 💰 +💎${ev.gain}` : ''}`;
         const canRe = respins < 2 && state.minerals >= respinCost();
         ov.querySelector('#rlFoot').innerHTML = `<button class="rl-b" id="rlOk" style="background:#f59e0b;color:#1c1917">소환 확정</button>` +
           (respins < 2 ? `<button class="rl-b" id="rlRe" ${canRe ? '' : 'disabled'} style="background:#1e293b;color:#5ff0d3;border:1px solid #3ee0c1">🔒 칸을 눌러 고정 → 다시 돌리기 (${respinCost() ? '💎 ' + respinCost() : '무료'})</button>` : '');
@@ -5029,6 +5032,7 @@
       return (u._mon = pool[h % pool.length]);
     }
     function unitMonImg(u) { const im = HERO_IMGS[unitMonIdx(u)]; return im && im.complete && im.naturalWidth ? im : null; }
+    function heroThumb(u, px, extra) { try { const im = HERO_IMGS[unitMonIdx(u)]; if (!im || !im.src) return ''; return `<img src="${im.src}" alt="" style="width:${px}px;height:${px}px;object-fit:contain;flex:none;${extra || ''}">`; } catch (e) { return ''; } }
     function unitMonH(u) { return (u.ultimate || u.slayer) ? (u.elem === 'final' ? 56 : 48) : ({ low: 29, mid: 31, high: 34, top: 38, hidden: 43 }[u.tierId] || 40); }
     // 일러스트를 격자로 쪼개 팔·날개·다리·머리를 따로 움직이는 메시 애니메이션
     const MESH_C = 7, MESH_R = 9;
@@ -5726,7 +5730,7 @@
       const port = document.getElementById('selPortrait');
 
       if (!u) {
-        port.textContent = '🏛️';
+        port.innerHTML = ''; port.textContent = '🏛️';
         port.style.borderColor = 'rgba(52, 211, 153, 0.65)';
         document.getElementById('selTitle').textContent = `소환 제단 (로봇 · 구조물) · 배치 ${state.units.length}/${MAX_FREEFORM_UNITS}기`;
         document.getElementById('selSub').textContent = `유닛 터치 시 고유 액션 스킬 즉시 발동 가능 · 드래그 자유 배치`;
@@ -5735,7 +5739,7 @@
         document.getElementById('equipBtn').classList.add('hidden');
       } else {
         const dmg = getUnitDamage(u);
-        port.textContent = u.tierName.slice(0, 2);
+        { const th = heroThumb(u, 40); if (th) port.innerHTML = th; else port.textContent = u.tierName.slice(0, 2); }
         port.style.borderColor = u.tierColor;
         document.getElementById('selTitle').textContent = `[${u.tierName}] #${u.codeNo} ${u.name} (+${state.enhanceLv})`;
         const gearTxt = ['weapon', 'armor', 'acc'].filter(k => u.eq && u.eq[k]).map(k => GEAR_SLOTS[k].icon).join('');
@@ -5957,7 +5961,8 @@
           <div class="space-y-1.5">
             ${tierUnits.map(u => `
               <div class="bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
-                <div class="min-w-0">
+                ${heroThumb(u, 44, 'filter:drop-shadow(0 0 4px ' + u.tierColor + '99)')}
+                <div class="min-w-0 flex-1">
                   <div class="flex items-center gap-1.5">
                     <span class="px-1.5 py-0.5 rounded text-[10px] font-black text-white" style="background:${u.tierColor}">
                       ${u.tierName} #${u.codeNo}
