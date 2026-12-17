@@ -43,6 +43,7 @@
   
   
   
+  
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#070a12" />
@@ -690,7 +691,9 @@
       }
       // 몬스터 타격음 (타격 시 항상 재생)
       hit(isCrit) {
+        const kind = this.cur; this.cur = null;
         if (!this.can(isCrit ? 'hitc' : 'hit', isCrit ? 50 : 38)) return;
+        if (kind) { if (this.gate(10)) this.typeHit(kind, isCrit); return; }
         if (isCrit) {
           this.noise(0.09, 0.2, 900);
           this.tone({ f1: 180, f2: 70, type: 'square', dur: 0.09, vol: 0.2 });
@@ -714,18 +717,59 @@
         this.noise(0.24 + big * 0.2, 0.16 + big * 0.1, 300, 0.05);
         this.tone({ f1: 880, f2: 1320, type: 'triangle', dur: 0.12, vol: 0.12, delay: 0.1 });
       }
-      shoot(actionType) {
-        return; // 발사음은 끄고 타격음으로 대체
-        if (!this.can('shoot', 48)) return;
-        if (actionType === 'railgun' || actionType === 'beam') {
-          this.tone({ f1: 1120, f2: 260, type: 'sine', dur: 0.08, vol: 0.12 });
-        } else if (actionType === 'rocket' || actionType === 'meteor') {
-          this.tone({ f1: 240, f2: 75, type: 'sawtooth', dur: 0.11, vol: 0.12 });
-        } else if (actionType === 'lightning' || actionType === 'plasma') {
-          this.tone({ f1: 880, f2: 420, type: 'triangle', dur: 0.07, vol: 0.11 });
-        } else {
-          this.tone({ f1: 620, f2: 210, type: 'square', dur: 0.05, vol: 0.09 });
+      // 동시 발음 제한 (너무 많은 소리가 겹쳐 지직거리는 것 방지)
+      gate(max = 9) {
+        const n = performance.now();
+        if (n - (this._gt || 0) > 110) { this._gt = n; this._gc = 0; }
+        return ++this._gc <= max;
+      }
+      shoot(actionType, tier = 0) {
+        if (!this.can('shoot_' + actionType, 55) || !this.gate()) return;
+        const p = (0.9 + Math.random() * 0.22) * (1 + Math.min(6, tier) * 0.035), v = 0.055;
+        switch (actionType) {
+          case 'railgun':
+            this.tone({ f1: 2400 * p, f2: 220, type: 'sine', dur: 0.13, vol: v * 1.6 }); this.noise(0.03, v * 1.2, 3500); break;
+          case 'rocket':
+            this.noise(0.2, v * 1.6, 500); this.tone({ f1: 170 * p, f2: 70, type: 'sawtooth', dur: 0.18, vol: v * 1.3 }); break;
+          case 'lightning':
+            for (let k = 0; k < 3; k++) this.tone({ f1: (1100 + Math.random() * 1400) * p, f2: 500, type: 'triangle', dur: 0.03, vol: v, delay: k * 0.028 });
+            this.noise(0.07, v, 3500); break;
+          case 'frost':
+            this.tone({ f1: 1800 * p, f2: 2500 * p, type: 'sine', dur: 0.12, vol: v * 1.1 }); this.tone({ f1: 2700 * p, type: 'sine', dur: 0.09, vol: v * 0.7, delay: 0.02 }); break;
+          case 'flame':
+            this.noise(0.22, v * 1.5, 450); this.tone({ f1: 130 * p, f2: 95, type: 'sawtooth', dur: 0.2, vol: v * 0.8 }); break;
+          case 'plasma':
+            this.tone({ f1: 520 * p, f2: 980 * p, type: 'triangle', dur: 0.14, vol: v * 1.2 }); this.tone({ f1: 545 * p, f2: 1030 * p, type: 'sine', dur: 0.14, vol: v * 0.9 }); break;
+          case 'slash':
+            this.noise(0.08, v * 1.5, 3500); this.tone({ f1: 1500 * p, f2: 520, type: 'triangle', dur: 0.07, vol: v }); break;
+          case 'acid':
+            this.tone({ f1: 300 * p, f2: 760 * p, type: 'sine', dur: 0.07, vol: v * 1.3 }); this.tone({ f1: 380 * p, f2: 900 * p, type: 'sine', dur: 0.07, vol: v * 1.1, delay: 0.06 }); break;
+          case 'orbital':
+            this.tone({ f1: 95 * p, f2: 55, type: 'sine', dur: 0.3, vol: v * 2.2 }); this.tone({ f1: 1900 * p, f2: 1500, type: 'sine', dur: 0.12, vol: v * 0.8, delay: 0.1 }); break;
+          case 'beam':
+            this.tone({ f1: 1700 * p, f2: 1050, type: 'sine', dur: 0.16, vol: v * 1.1 }); this.tone({ f1: 850 * p, type: 'triangle', dur: 0.16, vol: v * 0.8 }); break;
+          default: // rapid 등
+            this.tone({ f1: 920 * p, f2: 380, type: 'square', dur: 0.045, vol: v });
+            if (Math.random() < 0.3) this.tone({ f1: 1000 * p, f2: 420, type: 'square', dur: 0.04, vol: v * 0.8, delay: 0.05 });
         }
+      }
+      // 종류별 타격음 (유닛 공격으로 맞았을 때)
+      typeHit(t, isCrit) {
+        const p = 0.88 + Math.random() * 0.26, v = isCrit ? 0.2 : 0.13;
+        switch (t) {
+          case 'railgun': this.noise(0.05, v, 1500); this.tone({ f1: 1300 * p, f2: 260, type: 'sine', dur: 0.09, vol: v }); break;
+          case 'rocket': this.tone({ f1: 150 * p, f2: 42, type: 'sawtooth', dur: 0.22, vol: v * 1.6 }); this.noise(0.15, v, 300); break;
+          case 'lightning': this.tone({ f1: 2100 * p, f2: 480, type: 'triangle', dur: 0.08, vol: v }); this.noise(0.07, v, 4200); break;
+          case 'frost': for (let k = 0; k < 3; k++) this.tone({ f1: (2400 + Math.random() * 2200) * p, type: 'sine', dur: 0.05, vol: v * 0.7, delay: k * 0.022 }); this.noise(0.05, v * 0.8, 5000); break;
+          case 'flame': this.noise(0.13, v * 1.2, 600); this.tone({ f1: 120 * p, f2: 62, type: 'sine', dur: 0.13, vol: v * 1.3 }); break;
+          case 'plasma': this.tone({ f1: 760 * p, f2: 210, type: 'sine', dur: 0.12, vol: v * 1.2 }); this.tone({ f1: 380 * p, f2: 140, type: 'triangle', dur: 0.1, vol: v * 0.8 }); break;
+          case 'slash': this.noise(0.07, v * 1.2, 3000); this.tone({ f1: 900 * p, f2: 300, type: 'sawtooth', dur: 0.05, vol: v * 0.7 }); break;
+          case 'acid': this.noise(0.09, v * 0.9, 900); this.tone({ f1: 420 * p, f2: 150, type: 'sine', dur: 0.09, vol: v * 1.1 }); break;
+          case 'orbital': this.tone({ f1: 100 * p, f2: 38, type: 'sine', dur: 0.32, vol: v * 2 }); this.noise(0.2, v * 0.9, 250); break;
+          case 'beam': this.noise(0.08, v * 0.9, 2200); this.tone({ f1: 980 * p, f2: 700, type: 'sine', dur: 0.09, vol: v }); break;
+          default: this.noise(0.04, v, 2400); this.tone({ f1: 310 * p, f2: 150, type: 'square', dur: 0.045, vol: v * 0.75 });
+        }
+        if (isCrit) { this.noise(0.08, 0.16, 900); this.tone({ f1: 1500 * p, f2: 900, type: 'triangle', dur: 0.07, vol: 0.12, delay: 0.015 }); }
       }
       crit() {
         if (!this.can('crit', 55)) return;
@@ -2301,7 +2345,7 @@
     function bgmTick() {
       const c = sfx.ctx;
       if (!c || !sfx.enabled || c.state !== 'running' || !state.running || document.hidden || state.paused) { BGM.next = 0; return; }
-      if (!BGM.gain) { BGM.gain = c.createGain(); BGM.gain.gain.value = 0.55; BGM.filt = c.createBiquadFilter(); BGM.filt.type = 'lowpass'; BGM.filt.connect(BGM.gain); BGM.gain.connect(c.destination); }
+      if (!BGM.gain) { BGM.gain = c.createGain(); BGM.gain.gain.value = 1.0; BGM.filt = c.createBiquadFilter(); BGM.filt.type = 'lowpass'; BGM.comp = c.createDynamicsCompressor(); BGM.filt.connect(BGM.gain); BGM.gain.connect(BGM.comp); BGM.comp.connect(c.destination); }
       const A = BGM_ACTS[BGM.act], bpm = A.bpm * (1 + BGM.loop * 0.04) * (BGM.boss ? 1.18 : 1), beat = 60 / bpm / 2;
       BGM.filt.frequency.value = A.lp;
       if (!BGM.next || BGM.next < c.currentTime - 0.3) BGM.next = c.currentTime + 0.08;
@@ -2313,10 +2357,10 @@
           o.connect(g); g.connect(BGM.filt); o.start(t); o.stop(t + dur + 0.05);
         };
         const prog = [0, 5, 3, 4][bar % 4];
-        if (pos === 0) { note(prog, -2, beat * 3.6, 0.07); note(prog + 2, -1, beat * 7.5, 0.025, 'sine'); note(prog + 4, -1, beat * 7.5, 0.02, 'sine'); }
-        if (pos === 4 || (BGM.boss && pos % 2 === 0)) note(prog + (pos === 4 ? 4 : 0), -2, beat * 1.6, 0.05);
+        if (pos === 0) { note(prog, -2, beat * 3.6, 0.16); note(prog + 2, -1, beat * 7.5, 0.06, 'sine'); note(prog + 4, -1, beat * 7.5, 0.05, 'sine'); }
+        if (pos === 4 || (BGM.boss && pos % 2 === 0)) note(prog + (pos === 4 ? 4 : 0), -2, beat * 1.6, 0.12);
         const seed = (bar * 7 + pos * 13 + BGM.act * 5) % 11;
-        if (pos % 2 === 1 || seed < 4) note(prog + [0, 2, 4, 7, 4, 2, 5, 3][pos], 0, beat * 1.3, 0.035);
+        if (pos % 2 === 1 || seed < 4) note(prog + [0, 2, 4, 7, 4, 2, 5, 3][pos], 0, beat * 1.3, 0.085);
         BGM.next += beat;
       }
     }
@@ -4254,9 +4298,9 @@
           let dmg = getUnitDamage(u);
           if (isCrit) {
             dmg = Math.round(dmg * cdMult * (1 + (mcCount - 1) * 0.35));
-            sfx.crit();
+            sfx.crit(); sfx.shoot(u.actionType, TIER_ORDER.indexOf(u.tierId) + 2);
           } else {
-            sfx.shoot(u.actionType);
+            sfx.shoot(u.actionType, TIER_ORDER.indexOf(u.tierId));
           }
 
           state.projectiles.push({
@@ -4271,6 +4315,7 @@
           });
 
           if (u.actionType === 'frost') target.slowTimer = Math.max(target.slowTimer, 1.2);
+          sfx.cur = u.actionType;
 
           if (u.splash > 0) {
             for (const en of state.enemies.slice()) {
