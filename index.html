@@ -45,6 +45,8 @@
   
   
   
+  
+  
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#070a12" />
@@ -4698,13 +4700,13 @@
           ctx.arc(ef.x, ef.y, ef.r * (1.3 - alpha * 0.4), 0, Math.PI * 2);
           ctx.fill();
         } else if (ef.kind === 'pillar') {
-          const g = ctx.createRadialGradient(ef.x, ef.y, 2, ef.x, ef.y, ef.r);
+          const g = ctx.createRadialGradient(ef.x, ef.y, 2, ef.x, ef.y, ef.r * 0.7);
           g.addColorStop(0, '#ffffff');
           g.addColorStop(0.45, ef.color || '#f43f5e');
           g.addColorStop(1, 'rgba(244, 63, 94, 0)');
           ctx.fillStyle = g;
           ctx.beginPath();
-          ctx.arc(ef.x, ef.y, ef.r, 0, Math.PI * 2);
+          ctx.arc(ef.x, ef.y, ef.r * 0.7, 0, Math.PI * 2);
           ctx.fill();
         } else if (ef.kind === 'slash') {
           ctx.strokeStyle = ef.color || '#fde047';
@@ -4914,13 +4916,15 @@
     }
     function drawProjectiles3D() { for (const pr of state.projectiles) drawAttackFx(pr); }
     function drawEffectsAir() {
+      let pilN = 0;
       for (const ef of state.effects) {
         const alpha = Math.max(0, ef.life / ef.maxLife);
         if (ef.kind !== 'pillar' && ef.kind !== 'bolt' && ef.kind !== 'ring' && ef.kind !== 'acid') continue;
+        if (ef.kind === 'pillar' && ++pilN > 10) continue;
         const P = camP(ef.x, ef.y);
         ctx.save(); ctx.globalAlpha = alpha;
         if (ef.kind === 'pillar') {
-          const hh = (70 + 90 * (1 - alpha)) * P.s, ww = Math.max(8, ef.r * 0.55) * P.s;
+          const hh = (60 + 70 * (1 - alpha)) * P.s, ww = Math.min(18, Math.max(6, ef.r * 0.22)) * P.s; ctx.globalAlpha = alpha * 0.7;
           const g = ctx.createLinearGradient(0, P.y, 0, P.y - hh);
           g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, ef.color || '#f43f5e'); g.addColorStop(1, 'rgba(255,255,255,0)');
           ctx.fillStyle = g; ctx.fillRect(P.x - ww / 2, P.y - hh, ww, hh);
@@ -5112,7 +5116,7 @@
     function camUI() {
       if (!camBox) {
         camBox = document.createElement('div');
-        camBox.className = 'absolute left-2 bottom-2 z-20 flex gap-1';
+        camBox.className = 'absolute left-2 z-20 flex flex-col gap-1'; camBox.style.top = '42%';
         camBox.style.display = 'none';
         [['🔍+', () => { CAM.zoom = Math.min(1.7, CAM.zoom * 1.15); }], ['🔍−', () => { CAM.zoom = Math.max(0.6, CAM.zoom / 1.15); }], ['⟲', camReset]].forEach(([t, fn]) => {
           const b = document.createElement('button');
@@ -5584,7 +5588,7 @@
       ctx.translate(ux + Math.cos(u.angle) * lunge * face * 0.4, uy + r * 0.55 - hop);
       ctx.rotate(Math.cos(u.angle) * rc * 0.12 + Math.sin(tt * 1.4 + ph) * 0.02);
       ctx.scale(face * (1 - hj * 0.1 - breath * 0.6 + rc * 0.04) * pop, (1 + hj * 0.14 + breath - rc * 0.05) * pop);
-      if (u.hurtFlash > 0) ctx.filter = 'brightness(1.8)';
+      if (u.hurtFlash > 0 && state.enemies.length <= 20 && PERF.lvl < 1) ctx.filter = 'brightness(1.8)';
       if (heroRigReady(unitMonIdx(u))) drawHeroRig(unitMonIdx(u), ih, tt, ph * 1.3, rc, Math.min(1, (u.skillFlash || 0) * 2.2)); else drawMonMesh(im, iw, ih, tt, ph * 1.3, rc, Math.min(1, (u.skillFlash || 0) * 2.2)); ctx.filter = 'none';
       ctx.restore();
       drawUnitAuraFront(u, rank, r, ux, uy, ih, tt);
@@ -5733,7 +5737,7 @@
         g.addColorStop(0, EC + '55'); g.addColorStop(1, EC + '00');
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, -ih * 0.4, ih * 0.8, 0, Math.PI * 2); ctx.fill();
         ctx.translate(0, 12 - Math.abs(Math.sin(tt * 5 + en.wobPh)) * (en.falling > 0 ? 0 : 2)); ctx.scale(face * sx, sy);
-        if (en.hitFlash > 0) ctx.filter = 'brightness(2.2)';
+        if (en.hitFlash > 0 && state.enemies.length <= 12 && PERF.lvl < 1) ctx.filter = 'brightness(2.2)';
         if (monRigReady(en.mon)) drawMonRig(en.mon, 0, 0, ih, tt, en.wobPh || 0, 1, en.falling <= 0); else drawBossMesh(mim, iw, ih, tt, en.wobPh || 0, [1, 20, 23, 11, 3, 25, 28, 12].includes(en.mon) || en.mon === 29 ? true : [1,2,3,4,11,19,20,23,25,28,12,29].includes(en.mon), en.falling > 0 ? 1 : 0); ctx.filter = 'none';
         ctx.scale(face, 1); ctx.translate(0, -12);
       } else {
