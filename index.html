@@ -52,6 +52,7 @@
   
   
   
+  
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#070a12" />
@@ -2811,7 +2812,7 @@
       return true;
     }
     function slayerDmg(u) {
-      return Math.round(getEnemyStats(state.round).maxHp * 1.3 * (1 + eqSum(u, 'atk') / 100) * (1 + state.spLevels.ap * 0.05) * (1 + state.perk.skill / 100) * (1 + state.perk.atk / 200) * (1 + hb('pow') / 100));
+      return Math.round(getEnemyStats(state.round).maxHp * 1.3 * (1 + eqSum(u, 'atk') / 100) * (1 + state.spLevels.ap * 0.05) * (1 + state.perk.skill / 100) * (1 + state.perk.atk / 200) * (1 + hb('pow') / 100) * starMulFor(u, u.star || 0));
     }
     function slayerHit(en, dmg) {
       if (en.isBoss || en.isDropper || en.isDungeon && en.isBoss) dmg = Math.min(dmg, en.maxHp * 0.07);
@@ -5738,9 +5739,12 @@
       if (heroRigReady(unitMonIdx(u))) drawHeroRig(unitMonIdx(u), ih, tt, ph * 1.3, rc, Math.min(1, (u.skillFlash || 0) * 2.2), swp); else drawMonMesh(im, iw, ih, tt, ph * 1.3, rc, Math.min(1, (u.skillFlash || 0) * 2.2)); ctx.filter = 'none';
       ctx.restore();
       drawUnitAuraFront(u, rank, r, ux, uy, ih, tt);
-      if (u.star) { ctx.save(); ctx.font = '900 10px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.8)'; const tx = '★' + u.star, ty = uy + r * 0.55 + 12; ctx.strokeText(tx, ux, ty); ctx.fillStyle = '#fde047'; ctx.fillText(tx, ux, ty); ctx.restore(); }
     }
     function drawFreeformUnit(u) {
+      drawFreeformUnit0(u);
+      if (u.star) { ctx.save(); ctx.font = '900 11px system-ui'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.85)'; const tx = '★' + u.star, ty = u.y + 26; ctx.strokeText(tx, u.x, ty); ctx.fillStyle = '#fde047'; ctx.fillText(tx, u.x, ty); ctx.restore(); }
+    }
+    function drawFreeformUnit0(u) {
       const r = (u.ultimate || u.slayer) ? (u.elem === 'final' ? 25 : (u.immortal ? 23 : 21)) : (u.tierId === 'hidden' ? 16 : (u.tierId === 'top' ? 14.5 : 13));
       const kick = u.recoil * 3.5;
       const ux = u.x - Math.cos(u.angle) * kick;
