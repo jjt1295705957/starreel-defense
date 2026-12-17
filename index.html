@@ -50,6 +50,7 @@
   
   
   
+  
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#070a12" />
@@ -2450,7 +2451,7 @@
       const ascRed = Math.max(0.03, 1 - state.ascension * 0.055);
       const towerRed = config.mode === 'tower' ? 0.02 : 1.0;
 
-      return Math.max(1, Math.round(u.baseAtk * adBonus * enhBonus * diff.dmgTaken * ascRed * towerRed * (1 + eqSum(u, 'atk') / 100) * (1 + state.perk.atk / 100) * (1 + hb('atk') / 100) * ACTMOD.atk * SYNMOD.atk * starMul(u.star || 0)));
+      return Math.max(1, Math.round(u.baseAtk * adBonus * enhBonus * diff.dmgTaken * ascRed * towerRed * (1 + eqSum(u, 'atk') / 100) * (1 + state.perk.atk / 100) * (1 + hb('atk') / 100) * ACTMOD.atk * SYNMOD.atk * starMulFor(u, u.star || 0)));
     }
 
     function damageUnit(u, dmg) {
@@ -3591,6 +3592,9 @@
     // ===== 소수 정예: 슬롯 제한 / ★ 무한 승급 / 속성 융합(랜덤 레시피북) =====
     function unitCap() { const r = (typeof state !== 'undefined' && state.round) || 1; return Math.min(20, 12 + Math.floor((r - 1) / 10)); }
     const starMul = s => 1 + 0.6 * s / (1 + 0.08 * s);
+    const isSpecial = u => !!u && !!(u.ultimate || u.immortal || u.slayer);
+    const starOk = u => !!u && (fuseOk(u) || isSpecial(u));
+    const starMulFor = (u, s) => isSpecial(u) ? 1 + 0.3 * s / (1 + 0.12 * s) : starMul(s);
     const FUSE_ELEMS = ['fire', 'ice', 'thunder', 'water', 'wind', 'light', 'dark', 'earth'];
     const GRADE_TXT = { jackpot: '✨대박', good: '👍성공', plain: '😐평범' };
     const fuseKey = (a, b) => [a, b].sort().join('+');
@@ -3607,12 +3611,12 @@
     }
     function unitStarTxt(u) { return u && u.star ? ` ★${u.star}` : ''; }
     function applyStar(u, newStar) {
-      const old = starMul(u.star || 0), nw = starMul(newStar), f = nw / old;
+      const old = starMulFor(u, u.star || 0), nw = starMulFor(u, newStar), f = nw / old;
       u.star = newStar; u.baseMaxHp = Math.round(u.baseMaxHp * f); u.maxHp = Math.round(u.maxHp * f); u.hp = Math.min(u.maxHp, Math.round(u.hp * f) + 1);
     }
     function dropGear(x) { for (const sl of ['weapon', 'armor', 'acc']) if (x.eq && x.eq[sl]) x.eq[sl].eq = null; }
-    const twinKey = u => u.tierId + '_' + (u.codeNo !== undefined ? u.codeNo : u.id) + '_' + (u.star || 0);
-    function findTwin(u) { return state.units.find(x => x !== u && fuseOk(x) && twinKey(x) === twinKey(u)); }
+    const twinKey = u => (u.tierId || 'sp') + '_' + (isSpecial(u) ? (u.slId || u.id || u.name) : (u.codeNo !== undefined ? u.codeNo : u.id)) + '_' + (u.star || 0);
+    function findTwin(u) { return state.units.find(x => x !== u && starOk(x) && twinKey(x) === twinKey(u)); }
     function starUpPair(a, b) {
       state.units = state.units.filter(x => x !== b);
       dropGear(b);
@@ -3621,7 +3625,7 @@
       sfx.fanfare(); metaEv('merge');
       state.effects.push({ kind: 'acid', x: a.x, y: a.y, r: 60, life: 0.6, maxLife: 0.6 });
       state.floatTexts.push({ x: a.x, y: a.y - 30, text: `★${a.star} 승급!`, color: '#fde047', life: 1.1, size: 16 });
-      showToast(`★ [${a.name}] ${a.star}성 승급! (공격 x${starMul(a.star).toFixed(2)})`);
+      showToast(`★ [${a.name}] ${a.star}성 승급! (공격 x${starMulFor(a, a.star).toFixed(2)})`);
       updateHud(); updateInspector();
     }
     function fuseCost(A, B) { return 4 + 2 * Math.max(TIER_ORDER.indexOf(A.tierId), TIER_ORDER.indexOf(B.tierId)); }
@@ -3689,7 +3693,7 @@
         return `<button data-u="${u.uid}" style="${st}padding:5px 6px;font-size:11px;text-align:left;background:${on ? '#7c3aed' : '#0f172a'};color:#fff;border-color:${on ? '#c4b5fd' : u.tierColor || '#475569'}">${elemIc(u)} ${u.tierName.slice(0, 2)} ${u.name.slice(0, 7)}${unitStarTxt(u)}</button>`;
       }).join('') || '<div style="color:#94a3b8;font-size:11px">융합 가능한 유닛이 없습니다.</div>';
       const seen = {}; const twins = [];
-      for (const u of elig) { const t = findTwin(u); if (t && !seen[twinKey(u)]) { seen[twinKey(u)] = 1; twins.push([u, t]); } }
+      for (const u of state.units.filter(starOk)) { const t = findTwin(u); if (t && !seen[twinKey(u)]) { seen[twinKey(u)] = 1; twins.push([u, t]); } }
       const twinH = twins.map(([a, b], i) => `<button data-tw="${i}" style="${st}padding:5px 8px;font-size:11px;background:#92400e;color:#fff;margin:2px">★ ${elemIc(a)}${a.name.slice(0, 8)}${unitStarTxt(a)} 승급</button>`).join('') || '<span style="color:#94a3b8;font-size:11px">같은 유닛(같은 ★) 2기가 있으면 승급할 수 있어요</span>';
       const known = Object.keys(state.recipeKnown).map(k => `<span style="display:inline-block;margin:1px 3px;font-size:10px;color:${state.recipeKnown[k] === 'jackpot' ? '#fde047' : '#cbd5e1'}">${fuseName(k)} ${GRADE_TXT[state.recipeKnown[k]]}</span>`).join('') || '<span style="color:#94a3b8;font-size:10px">아직 없음</span>';
       ov.innerHTML = `<div style="width:100%;max-width:420px;max-height:92vh;overflow:auto;background:#0b1224;border:1px solid #a78bfa;border-radius:20px;padding:12px;color:#e2e8f0">
@@ -3715,7 +3719,7 @@
       const order = ['low', 'mid', 'high', 'top'];
       const selU = state.units.find(u => u.uid === state.selectedUid);
       const selIdx = selU ? order.indexOf(selU.tierId) : -1;
-      if (selU && fuseOk(selU) && (selU.tierId === 'top' || selU.tierId === 'hidden')) { const tw = findTwin(selU); if (tw) { starUpPair(selU, tw); return; } }
+      if (selU && starOk(selU) && (isSpecial(selU) || selU.tierId === 'top' || selU.tierId === 'hidden')) { const tw = findTwin(selU); if (tw) { starUpPair(selU, tw); return; } }
       const tryOrder = selIdx >= 0 ? [selIdx, ...order.map((_, i) => i).filter(i => i !== selIdx)] : order.map((_, i) => i);
       for (const i of tryOrder) {
         const curTier = order[i];
@@ -3738,7 +3742,7 @@
           return;
         }
       }
-      { const tw0 = state.units.find(x => fuseOk(x) && findTwin(x)); if (tw0) { starUpPair(tw0, findTwin(tw0)); return; } }
+      { const tw0 = state.units.find(x => starOk(x) && findTwin(x)); if (tw0) { starUpPair(tw0, findTwin(tw0)); return; } }
       showToast('합성 가능한 동일 등급 유닛 2기가 필요합니다. (🧪 융합 연구소도 이용해 보세요)');
     }
 
