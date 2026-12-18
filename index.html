@@ -53,6 +53,11 @@
   
   
   
+  
+  
+  
+  
+  
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#070a12" />
@@ -1667,7 +1672,7 @@
       buildGates();
 
       const shrineR = Math.max(22, Math.min(30, Math.floor(Math.min(iw, ih) * 0.09)));
-      const shrineX = ix + iw - shrineR - Math.max(12, iw * 0.065);
+      const shrineX = ix + iw - shrineR - Math.max(40, iw * 0.14);
 
       const sp = placeShrines(
         [{ x: shrineX, y: iy + ih * 0.27 }, { x: shrineX, y: iy + ih * 0.73 }],
@@ -2330,7 +2335,7 @@
       ruleBar.style.display = 'flex'; recalcSyn();
       if (!window.__fuseBtn) {
         const fb = document.createElement('button'); window.__fuseBtn = fb; fb.textContent = '🧪';
-        fb.style.cssText = 'position:absolute;left:8px;top:calc(42% - 44px);z-index:20;width:36px;height:36px;border-radius:50%;background:rgba(76,29,149,.88);border:1px solid #c4b5fd;color:#fff;font-size:16px';
+        fb.style.cssText = 'position:absolute;left:6px;top:calc(42% - 38px);z-index:20;width:30px;height:30px;border-radius:50%;background:rgba(76,29,149,.7);border:1px solid #c4b5fd;color:#fff;font-size:14px;opacity:.85';
         fb.addEventListener('pointerdown', e => e.stopPropagation()); fb.addEventListener('click', openFuseModal); host.appendChild(fb);
       }
       window.__fuseBtn.style.display = 'block';
@@ -2795,7 +2800,7 @@
         hull: '#111827', trim: S.trim, slayer: true, slId: S.id, slCd: 2
       };
     }
-    function slayerCost() { return 35 + 15 * (state.slayerBuilt || 0); }
+    function slayerCost() { return 35 + 10 * (state.slayerBuilt || 0); }
     function craftSlayer(S) {
       const cost = slayerCost();
       if (state.round < SLAYER_MIN_ROUND) { showToast(`멸살 병기는 ${SLAYER_MIN_ROUND}라운드부터 소환할 수 있습니다.`); return false; }
@@ -2879,7 +2884,7 @@
         }
         sfx.crit(); triggerScreenShake(9, 0.35);
       }
-      state.floatTexts.push({ x: u.x, y: u.y - 26, text: `⚔️ ${u.skillName}!`, color: u.trim, life: 0.9, size: 14 });
+      if (state.enemies.length <= 24 && state.floatTexts.length < 14) state.floatTexts.push({ x: u.x, y: u.y - 64, text: `⚔️ ${u.skillName}`, color: u.trim, life: 0.7, size: 11 });
       return true;
     }
     function fuseImmortal(uidA, uidB) {
@@ -3093,6 +3098,15 @@
         return `<div class="ur" style="--c:#fb7185;display:block"><div class="un">⚔️ 멸살 병기 <span style="color:#94a3b8">${SLAYER_MIN_ROUND}라운드부터 · 소환할수록 비용 증가</span></div>
           <div class="ud">고라운드 몬스터도 한 번에 쓸어버리는 다중 스킬 병기. 라운드가 올라도 피해가 몬스터 체력에 맞춰 함께 강해집니다.</div>${rows}</div>`;
       };
+      let twinList = [];
+      const twinSection = () => {
+        twinList = []; const seen = {};
+        for (const u of state.units.filter(isSpecial)) { const t = findTwin(u); if (t && !seen[twinKey(u)]) { seen[twinKey(u)] = 1; twinList.push([u, t]); } }
+        const rows = twinList.map(([a, b], i) => `<div style="display:flex;align-items:center;gap:8px;margin:6px 0;padding:6px;border-radius:12px;background:#020617;border:1px solid ${a.trim || '#fde047'}">
+            <div style="flex:1;min-width:0;font-size:11px;font-weight:900;color:${a.trim || '#fde047'}">${a.name}${unitStarTxt(a)} ×2</div>
+            <button class="ub stw" data-i="${i}" style="padding:8px 9px;font-size:11px">★${(a.star || 0) + 1} 승급 (무료)</button></div>`).join('') || '<div style="font-size:10px;color:#94a3b8;margin:4px 0">같은 이름·같은 ★의 최강/불사/멸살 2기가 있으면 합쳐서 ★을 올릴 수 있어요.</div>';
+        return `<div class="ur" style="--c:#fde047;display:block"><div class="un">★ 특수 유닛 승급 <span style="color:#94a3b8">같은 유닛 2기 → ★+1</span></div>${rows}</div>`;
+      };
       let imSel = [];
       const imSection = () => {
         const cand = state.units.filter(x => x.ultimate && !x.immortal && x.elem !== 'final');
@@ -3149,7 +3163,7 @@
         </style>
         <div class="uw"><h3>🌟 최강 도감</h3>
           <div class="us">5라운드마다 떨어지는 속성 몬스터를 처치하면 그 속성의 파편을 얻어요.<br>제한 시간의 절반 안에 처치하면 파편 2개!<br><b style="color:#fca5a5">⚠ 파편은 다음 판으로 넘어가면 절반만 남아요.</b></div>
-          ${rows}${fRow}${imSection()}${slSection()}<button class="cl" id="ultClose">닫기</button></div>`;
+          ${rows}${fRow}${imSection()}${slSection()}${twinSection()}<button class="cl" id="ultClose">닫기</button></div>`;
         ov.querySelectorAll('.ub[data-k]:not([disabled])').forEach(b => b.addEventListener('click', () => {
           const k = b.dataset.k;
           let ok;
@@ -3157,6 +3171,7 @@
           else ok = craftUltimate(ULT_UNITS[k], { [k]: SHARDS_NEED });
           if (ok) close(); else render();
         }));
+        ov.querySelectorAll('.stw').forEach(b => b.addEventListener('click', () => { const pr = twinList[+b.dataset.i]; if (pr) starUpPair(pr[0], pr[1]); render(); }));
         ov.querySelector('#ultClose').addEventListener('click', close);
         ov.querySelectorAll('.imu').forEach(b => b.addEventListener('click', () => {
           const id = b.dataset.u;
@@ -3622,6 +3637,7 @@
     function starUpPair(a, b) {
       state.units = state.units.filter(x => x !== b);
       dropGear(b);
+      if (b.slayer) state.slayerBuilt = Math.max(0, (state.slayerBuilt || 0) - 1);
       applyStar(a, (a.star || 0) + 1);
       state.selectedUid = a.uid;
       sfx.fanfare(); metaEv('merge');
@@ -4721,7 +4737,7 @@
       ctx.strokeText(`단축키: F1 · MP ${Math.floor(state.mp)}`, ls.x, ls.y + 9);
       ctx.fillText(`단축키: F1 · MP ${Math.floor(state.mp)}`, ls.x, ls.y + 9);
 
-      const pillW = Math.min(168, arena.innerRect.w * 0.58);
+      ctx.font = '700 8.5px Inter, sans-serif'; const pillW = Math.min(ctx.measureText('성소를 눌러 유닛 소환').width + 16, arena.innerRect.w * 0.58);
       const pillH = 16;
       const pillX = Math.min(w - pillW - 6, Math.max(6, ls.x - pillW * 0.5));
       const pillY = Math.min(h - pillH - 4, ls.y + ls.r + 6);
@@ -4735,7 +4751,7 @@
 
       ctx.font = '700 8.5px Inter, sans-serif';
       ctx.fillStyle = '#bbf7d0';
-      ctx.fillText('유닛을 뽑으려면 이 성소를 클릭하세요', pillX + pillW * 0.5, pillY + 11);
+      ctx.fillText('성소를 눌러 유닛 소환', pillX + pillW * 0.5, pillY + 11);
       ctx.restore();
 
     }
@@ -5839,7 +5855,9 @@
       ctx.font = '800 9px Inter, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillStyle = u.tierColor;
-      ctx.fillText((u.ultimate || u.slayer) ? u.name : u.tierName, ux, uy - (_mi ? Math.max(r + 5, unitMonH(u) - r * 0.55 + 4) : r + 5) - ((u.ultimate || u.slayer) ? (_mi ? 8 : 17) : 0));
+      { const showName = (u.ultimate || u.slayer) && u.uid === state.selectedUid;   // 이름은 선택한 유닛만 (겹침 방지)
+        const txt = showName ? u.name : u.tierName, ly = uy - (_mi ? Math.max(r + 5, unitMonH(u) - r * 0.55 + 4) : r + 5) - (showName ? (_mi ? 8 : 17) : 0);
+        ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.strokeText(txt, ux, ly); ctx.fillText(txt, ux, ly); }
 
       if (u.hurtFlash > 0) {
         ctx.fillStyle = `rgba(239, 68, 68, ${Math.min(0.5, u.hurtFlash * 3)})`;
