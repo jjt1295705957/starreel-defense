@@ -63,6 +63,7 @@
   
   
   
+  
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#070a12" />
@@ -977,6 +978,34 @@
       return t;
     }
 
+    // ---- 장비 강화 (SP 소모, +1~+15) -----------------------------------------------
+    const GEAR_MAXPLUS = 15;
+    const gearBase = it => { if (!it.b) it.b = { atk: it.atk || 0, hp: it.hp || 0, dr: it.dr || 0, aspd: it.aspd || 0, rng: it.rng || 0 }; return it.b; };
+    function gearApply(it) {
+      const b = gearBase(it), p = it.plus || 0, m = 1 + 0.08 * p;
+      it.atk = Math.round(b.atk * m); it.hp = Math.round(b.hp * m); it.dr = Math.min(50, Math.round(b.dr * m));
+      it.aspd = Math.round(b.aspd * m); it.rng = b.rng ? b.rng + Math.floor(p / 3) : 0;
+    }
+    const gearRarIdx = it => Math.max(0, RARITY.findIndex(r => r.id === it.rarity));
+    const gearCost = it => Math.round((80 + Math.pow(it.plus || 0, 2) * 18) * (1 + gearRarIdx(it) * 0.5));
+    const gearRate = it => { const p = it.plus || 0; return p < 8 ? 1 : [0.8, 0.7, 0.6, 0.5, 0.4, 0.35, 0.3][Math.min(6, p - 8)]; };
+    const gearSpent = it => { let t = 0; const q = { rarity: it.rarity }; for (let p = 0; p < (it.plus || 0); p++) { q.plus = p; t += gearCost(q); } return t; };
+    const gearScrap = it => Math.round([30, 80, 200, 500][gearRarIdx(it)] + gearSpent(it) * 0.4);
+    const availSpNow = () => state.running ? state.sp : progression.bankedSp;
+    function spendSpNow(c) {
+      if (availSpNow() < c) return false;
+      if (state.running) { state.sp -= c; progression.bankedSp = Math.max(0, progression.bankedSp - Math.min(progression.bankedSp, c)); } else progression.bankedSp -= c;
+      return true;
+    }
+    function gainSpNow(c) { if (state.running) state.sp += c; progression.bankedSp += c; }
+    // 한 번 시도: 'max'(15강) / 'nosp' / 'ok' / 'fail'
+    function enhanceTry(it) {
+      if ((it.plus || 0) >= GEAR_MAXPLUS) return 'max';
+      const c = gearCost(it); if (!spendSpNow(c)) return 'nosp';
+      if (Math.random() < gearRate(it)) { it.plus = (it.plus || 0) + 1; gearApply(it); return 'ok'; }
+      return 'fail';
+    }
+
     // ---- 최강 유닛 (낙하 몬스터 파편으로 제작) ------------------------------------
     const ELEM_KEYS = ['fire', 'ice', 'thunder', 'water', 'wind', 'light', 'dark', 'earth'];
     const ELEMS = {
@@ -1238,11 +1267,12 @@
           return `<div class="gi" style="border-color:#475569"><div style="font-size:24px;width:30px;text-align:center">${st.e}</div>
             <div style="flex:1;min-width:0"><b style="font-size:13px">${st.n} <span style="color:#fde047">${v}pt</span></b>
             <div style="font-size:10.5px;color:#94a3b8">+${hbRaw(st.id).toFixed(1)}${st.u} (포인트당 +${st.per}${v >= HSTAT_SOFT ? ' → 50pt 초과분은 절반' : ''})</div></div>
-            <button class="gb" data-s="${st.id}" ${can ? '' : 'disabled'}>＋</button></div>`;
+            <div style="display:flex;flex-direction:column;gap:3px"><button class="gb" data-s="${st.id}" data-n="1" ${can ? '' : 'disabled'}>＋1</button><div style="display:flex;gap:3px"><button class="gb" data-s="${st.id}" data-n="10" style="font-size:10px;padding:3px 6px" ${can ? '' : 'disabled'}>＋10</button><button class="gb" data-s="${st.id}" data-n="max" style="font-size:10px;padding:3px 6px" ${can ? '' : 'disabled'}>MAX</button></div></div></div>`;
         }).join('');
         ov.innerHTML = `${GEAR_CSS}<div class="gbox"><h3>💪 영웅 성장</h3>
           <div style="text-align:center;font-size:12px;margin:6px 0;color:#cbd5e1">레벨 <b style="color:#fde047">${h.lv}</b> · 남은 포인트 <b style="color:#6ee7b7">${p.free}</b> / ${p.total}<br>
           <span style="color:#94a3b8">경험치는 라운드를 클리어할 때와 던전을 클리어할 때 쌓이고, 모든 판에 영구 적용됩니다. 10레벨마다 포인트 +2 보너스! 레벨 제한은 없습니다. 능력치는 50포인트를 넘으면 효과가 절반으로 줄어요.</span></div>
+          <button class="gc" id="heroEven" ${p.free > 0 ? '' : 'disabled'} style="border-color:#6ee7b7">⚖️ 남은 포인트 6종에 고르게 분배</button>
           ${rows}
           ${(() => { const c = codexBonus(), pb = prestigeBonus(), p = progression.prestige || 0, ok = (progression.bestRound || 0) >= 50;
             return `<div class="gi" style="border-color:#a78bfa;display:block"><b style="color:#c4b5fd;font-size:13px">📖 도감 ${c.n}/200</b>
@@ -1252,7 +1282,12 @@
               <button class="gc" id="prestigeBtn" ${ok ? '' : 'disabled'} style="border-color:#f472b6">${ok ? '🔄 환생하기' : '🔒 50라운드 도달 필요'}</button></div>`; })()}
           <button class="gc" id="heroReset">포인트 초기화 (무료)</button>
           <button class="gc" id="heroClose">닫기</button></div>`;
-        ov.querySelectorAll('.gb[data-s]').forEach(b => b.onclick = () => { progression.stats[b.dataset.s]++; saveProgression(); sfx.summon && sfx.summon(1); render(); });
+        ov.querySelectorAll('.gb[data-s]').forEach(b => b.onclick = () => {
+          const fr = heroPoints().free, n = b.dataset.n === 'max' ? fr : Math.min(fr, +b.dataset.n || 1); if (n <= 0) return;
+          progression.stats[b.dataset.s] += n; saveProgression(); sfx.summon && sfx.summon(1); render();
+        });
+        const ev = ov.querySelector('#heroEven');
+        if (ev) ev.onclick = () => { let fr = heroPoints().free; const ids = HSTATS.map(x => x.id); let i = 0; while (fr > 0) { progression.stats[ids[i % ids.length]]++; fr--; i++; } saveProgression(); sfx.summon && sfx.summon(1); render(); };
         ov.querySelector('#heroReset').onclick = () => { for (const k in progression.stats) progression.stats[k] = 0; saveProgression(); render(); };
         ov.querySelector('#heroClose').onclick = close;
         const pb = ov.querySelector('#prestigeBtn');
@@ -3006,9 +3041,9 @@
       });
       document.body.appendChild(ov);
     }
-    function gearCard(it, extra) {
+    function gearCard(it, extra, below) {
       const R = RARITY.find(x => x.id === it.rarity);
-      return `<div class="gi" style="border-color:${R.color}"><div style="flex:1;min-width:0"><b style="color:${R.color};font-size:12px">${GEAR_SLOTS[it.slot].icon} [${R.name}] ${it.name} <span style="color:#64748b;font-weight:700">Lv.${it.lv}</span></b><div style="font-size:10px;color:#94a3b8">${gearDesc(it)}</div></div>${extra || ''}</div>`;
+      return `<div class="gi" style="border-color:${R.color}"><div style="flex:1;min-width:0"><b style="color:${R.color};font-size:12px">${GEAR_SLOTS[it.slot].icon} [${R.name}] ${it.name}${it.plus ? ` <span style="color:#fde047">+${it.plus}</span>` : ''} <span style="color:#64748b;font-weight:700">Lv.${it.lv}</span></b><div style="font-size:10px;color:#94a3b8">${gearDesc(it)}</div>${below || ''}</div>${extra || ''}</div>`;
     }
     const GEAR_CSS = `<style>.gwin{position:fixed;inset:0;z-index:85;background:rgba(2,6,23,.92);display:flex;align-items:center;justify-content:center;padding:10px}
       .gbox{width:100%;max-width:400px;max-height:94vh;overflow:auto;border-radius:22px;background:linear-gradient(165deg,#0f1f1a,#0b1020);border:1px solid rgba(52,211,153,.5);padding:14px;color:#e2e8f0}
@@ -3057,6 +3092,15 @@
         u.hp = Math.min(u.maxHp, Math.max(1, Math.round(u.maxHp * ratio)));
       };
       const ownerAlive = it => it.eq && state.units.some(x => x.uid === it.eq);
+      const enhRow = it => {
+        const p = it.plus || 0, c = gearCost(it);
+        if (p >= GEAR_MAXPLUS) return '<div style="font-size:10px;color:#fde047;margin-top:3px">★ 최대 강화</div>';
+        const ok = availSpNow() >= c, st = ok ? '' : 'opacity:.45';
+        return `<div style="display:flex;gap:3px;flex-wrap:wrap;align-items:center;margin-top:4px"><span style="font-size:10px;color:#94a3b8">+${p}→+${p + 1} · ${c.toLocaleString()}SP · ${Math.round(gearRate(it) * 100)}%</span>
+          <button class="gb en" data-id="${it.id}" data-n="1" style="font-size:10px;padding:3px 7px;${st}">＋1</button>
+          <button class="gb en" data-id="${it.id}" data-n="5" style="font-size:10px;padding:3px 7px;${st}">＋5</button>
+          <button class="gb en" data-id="${it.id}" data-n="max" style="font-size:10px;padding:3px 7px;${st}">MAX</button></div>`;
+      };
       const render = () => {
         const cur = u.eq[slot];
         const tabs = ['weapon', 'armor', 'acc'].map(k => `<button data-s="${k}" class="${k === slot ? 'on' : ''}">${GEAR_SLOTS[k].icon} ${GEAR_SLOTS[k].name}${u.eq[k] ? ' ●' : ''}</button>`).join('');
@@ -3064,19 +3108,44 @@
           .sort((a, b) => RARITY.findIndex(r => r.id === b.rarity) - RARITY.findIndex(r => r.id === a.rarity) || b.lv - a.lv);
         const list = inv.length ? inv.map(it => {
           const used = ownerAlive(it);
-          return gearCard(it, `<button class="gb" data-id="${it.id}">${used ? '뺏어오기' : '착용'}</button>`);
+          return gearCard(it, `<div style="display:flex;flex-direction:column;gap:3px"><button class="gb" data-id="${it.id}">${used ? '뺏어오기' : '착용'}</button><button class="gb" data-scrap="${it.id}" style="background:#475569;color:#e2e8f0;font-size:10px">분해 +${gearScrap(it)}</button></div>`, enhRow(it));
         }).join('') : '<div style="text-align:center;font-size:11px;color:#64748b;padding:12px">보유한 장비가 없습니다. 🏰 던전을 클리어해 획득하세요.</div>';
         ov.innerHTML = `${GEAR_CSS}<div class="gbox"><h3>🎒 ${u.name} 장비</h3>
           <div style="font-size:11px;text-align:center;color:#cbd5e1;margin:4px 0">공격 ${getUnitDamage(u)} · 체력 ${Math.round(u.hp)}/${u.maxHp} · 피해감소 ${Math.min(60, eqSum(u, 'dr'))}% · 공속 +${eqSum(u, 'aspd')}% · 사거리 +${eqSum(u, 'rng')}</div>
           <div class="gs">${tabs}</div>
-          ${cur ? gearCard(cur, '<button class="gb" id="unEq" style="background:#f43f5e;color:#fff">해제</button>') : '<div style="text-align:center;font-size:11px;color:#94a3b8">착용 중인 장비 없음</div>'}
+          <div style="text-align:center;font-size:11px;color:#6ee7b7;margin:2px 0">💰 보유 SP <b>${availSpNow().toLocaleString()}</b> · 장비 강화 +${GEAR_MAXPLUS}까지 (+8부터 실패 가능, 실패 시 SP만 소모)</div>
+          ${cur ? gearCard(cur, '<button class="gb" id="unEq" style="background:#f43f5e;color:#fff">해제</button>', enhRow(cur)) : '<div style="text-align:center;font-size:11px;color:#94a3b8">착용 중인 장비 없음</div>'}
           <div style="font-size:11px;font-weight:900;color:#94a3b8;margin-top:8px">보유 장비 (${progression.inventory.length}/80)</div>${list}
+          <button class="gc" id="scrapLow" style="border-color:#64748b">♻️ 일반·희귀 미착용 장비 모두 분해</button>
           <button class="gc" id="eqClose">닫기</button></div>`;
         ov.querySelector('#eqClose').onclick = close;
+        const findIt = id => (cur && cur.id === id) ? cur : progression.inventory.find(x => x.id === id);
+        const refreshHp = () => { for (const x of state.units) { if (!x.eq) continue; const r = x.maxHp > 0 ? x.hp / x.maxHp : 1; x.maxHp = Math.round((x.baseMaxHp || x.maxHp) * (1 + eqSum(x, 'hp') / 100)); x.hp = Math.min(x.maxHp, Math.max(1, Math.round(x.maxHp * r))); } };
+        ov.querySelectorAll('.en').forEach(b => b.onclick = () => {
+          const it = findIt(b.dataset.id); if (!it) return;
+          const want = b.dataset.n === 'max' ? GEAR_MAXPLUS : (it.plus || 0) + (+b.dataset.n), tries = 0; let okc = 0, fc = 0, why = '';
+          for (let t = 0; t < 200 && (it.plus || 0) < want; t++) { const r = enhanceTry(it); if (r === 'ok') okc++; else if (r === 'fail') fc++; else { why = r; break; } }
+          refreshHp(); saveProgression();
+          if (okc) sfx.fanfare && sfx.fanfare(); 
+          showToast(why === 'nosp' && !okc && !fc ? '💰 SP가 부족해요' : `🔨 ${it.name} +${it.plus || 0} (성공 ${okc}${fc ? ' · 실패 ' + fc : ''})${why === 'nosp' ? ' · SP 부족으로 중단' : ''}${(it.plus || 0) >= GEAR_MAXPLUS ? ' · 최대 강화!' : ''}`);
+          render();
+        });
+        ov.querySelectorAll('[data-scrap]').forEach(b => b.onclick = () => {
+          const it = progression.inventory.find(x => x.id === b.dataset.scrap); if (!it || it === cur) return;
+          if ((it.plus || 0) >= 5 || gearRarIdx(it) >= 2) { if (!confirm(`${it.name}${it.plus ? ' +' + it.plus : ''} 을(를) 분해해서 SP ${gearScrap(it)}를 받을까요?`)) return; }
+          gainSpNow(gearScrap(it)); progression.inventory.splice(progression.inventory.indexOf(it), 1); saveProgression(); render();
+        });
+        ov.querySelector('#scrapLow').onclick = () => {
+          const list = progression.inventory.filter(it => !it.eq && gearRarIdx(it) <= 1 && !(it.plus > 0));
+          if (!list.length) { showToast('분해할 일반·희귀 장비가 없어요 (강화한 장비는 제외)'); return; }
+          const tot = list.reduce((a, it) => a + gearScrap(it), 0);
+          if (!confirm(`일반·희귀 장비 ${list.length}개를 분해해서 SP ${tot.toLocaleString()}를 받을까요?`)) return;
+          gainSpNow(tot); progression.inventory = progression.inventory.filter(it => !list.includes(it)); saveProgression(); render();
+        };
         ov.querySelectorAll('.gs button').forEach(b => b.onclick = () => { slot = b.dataset.s; render(); });
         const un = ov.querySelector('#unEq');
         if (un) un.onclick = () => { cur.eq = null; u.eq[slot] = null; applyHp(); render(); };
-        ov.querySelectorAll('.gb[data-id]').forEach(b => b.onclick = () => {
+        ov.querySelectorAll('.gb[data-id]:not(.en)').forEach(b => b.onclick = () => {
           const it = progression.inventory.find(x => x.id === b.dataset.id);
           if (!it) return;
           if (it.eq) {                                   // 다른 유닛에게서 회수
