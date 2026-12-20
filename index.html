@@ -67,6 +67,8 @@
   
   
   
+  
+  
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#070a12" />
@@ -1453,6 +1455,56 @@
       swamp: { name: '늪', icon: '🌿', mul: 0.5,  color: '34, 197, 94' },
       boost: { name: '가속 지대', icon: '⚡', mul: 1.6, color: '251, 191, 36' }
     };
+    // ---- v62: 유닛 지대(필드 위 원형 구역) + 웨이브 퍼크 ----------------------------
+    const UZ = {
+      fire:  { n: '화력 지대', ic: '🔥', d: '안의 유닛 공격력 +30%', rgb: '249, 115, 22' },
+      haste: { n: '가속 지대', ic: '⚡', d: '안의 유닛 공격속도 +30%', rgb: '250, 204, 21' },
+      scope: { n: '조준 지대', ic: '🎯', d: '안의 유닛 사거리 +20%', rgb: '56, 189, 248' },
+      heal:  { n: '회복 지대', ic: '💚', d: '안의 유닛 체력 초당 4% 회복', rgb: '74, 222, 128' }
+    };
+    const UZ_KEYS = Object.keys(UZ);
+    function pickUnitZones(r) {
+      const ir = arena.innerRect; if (!ir) return [];
+      const n = r >= 40 ? 3 : 2, R = Math.max(26, Math.min(40, Math.min(ir.w, ir.h) * 0.14));
+      const keys = UZ_KEYS.slice().sort(() => Math.random() - 0.5), out = [];
+      let tries = 0;
+      while (out.length < n && tries++ < 80) {
+        const x = ir.x + R + 6 + Math.random() * Math.max(1, ir.w - 2 * R - 12);
+        const y = ir.y + R + 6 + Math.random() * Math.max(1, ir.h - 2 * R - 12);
+        if (out.some(z => Math.hypot(z.x - x, z.y - y) < R * 2.3)) continue;
+        out.push({ x, y, r: R, type: keys[out.length] });
+      }
+      return out;
+    }
+    function uzAt(u) { const z = state.uz; if (!z) return null; for (const q of z) if (Math.hypot(q.x - u.x, q.y - u.y) <= q.r) return q.type; return null; }
+    const WPERKS = [
+      { id: 'atk',  ic: '⚔️', n: '별빛의 검',   d: '모든 유닛 공격력 +12%',  f: p => p.atk *= 1.12 },
+      { id: 'aspd', ic: '💨', n: '광속의 리듬', d: '모든 유닛 공격속도 +10%', f: p => p.aspd *= 1.10 },
+      { id: 'rng',  ic: '🎯', n: '천상의 눈',   d: '모든 유닛 사거리 +8%',   f: p => p.rng *= 1.08 },
+      { id: 'espd', ic: '🐌', n: '시간의 모래', d: '몬스터 이동속도 -6%',     f: p => p.espd *= 0.94 },
+      { id: 'dr',   ic: '🛡️', n: '불굴의 갑주', d: '유닛 받는 피해 -8%',     f: p => p.dr += 0.08 },
+      { id: 'mp',   ic: '🔮', n: '마력의 샘',   d: '마나 회복 +25%',        f: p => p.mp += 0.25 }
+    ];
+    function perkNew() { return { atk: 1, aspd: 1, rng: 1, espd: 1, dr: 0, mp: 0, picked: [] }; }
+    function openPerkModal() {
+      if (document.getElementById('pkWin')) return;
+      const was = state.paused; state.paused = true;
+      const ch = WPERKS.slice().sort(() => Math.random() - 0.5).slice(0, 3);
+      const ov = document.createElement('div'); ov.id = 'pkWin';
+      ov.style.cssText = 'position:fixed;inset:0;z-index:90;background:rgba(2,6,23,.9);display:flex;align-items:center;justify-content:center;padding:12px';
+      ov.innerHTML = `<div style="width:100%;max-width:380px;background:#0b1224;border:1px solid #fde047;border-radius:20px;padding:14px;color:#e2e8f0;text-align:center">
+        <div style="font-size:15px;font-weight:900;color:#fde047">🌟 ${state.round - 1}라운드 돌파! 퍼크 선택</div>
+        <div style="font-size:11px;color:#94a3b8;margin:4px 0 8px">이번 판 끝까지 유지돼요 · 5라운드마다 하나씩 (선택 ${(state.pk && state.pk.picked.length) || 0}개)</div>
+        ${ch.map((p, i) => `<button data-i="${i}" style="display:block;width:100%;margin:6px 0;padding:11px;border-radius:12px;border:1px solid #fde04788;background:#1e293b;color:#fff;font-weight:800;font-size:13px;text-align:left">${p.ic} ${p.n}<div style="font-size:11px;font-weight:600;color:#cbd5e1;margin-top:2px">${p.d}</div></button>`).join('')}</div>`;
+      ov.querySelectorAll('[data-i]').forEach(b => b.onclick = () => {
+        const p = ch[+b.dataset.i]; if (!state.pk) state.pk = perkNew();
+        p.f(state.pk); state.pk.picked.push(p.id);
+        try { sfx.fanfare(); } catch (e) {}
+        showToast(`🌟 퍼크: ${p.ic}${p.n} — ${p.d}`);
+        ov.remove(); state.paused = was; updateHud();
+      });
+      document.body.appendChild(ov);
+    }
     function pickTerrain(r) {
       const P = arena.pathLen || 1;
       const count = r % 10 === 0 ? 4 : (r >= 50 ? 3 : 2);
@@ -2416,11 +2468,11 @@
     function roleDmgMul(u) {
       const m = brHas(u, 'focus') ? 1.25 : 1;
       let c = 0; for (const o of state.units) if (o !== u && roleKey(o) === 'light' && Math.hypot(o.x - u.x, o.y - u.y) < 130) { if (++c >= 3) break; }
-      return m * (1 + 0.12 * c);
+      return m * (1 + 0.12 * c) * (uzAt(u) === 'fire' ? 1.3 : 1) * (state.pk ? state.pk.atk : 1);
     }
-    const aspdMulU = u => (roleKey(u) === 'thunder' ? 1.15 : 1) * (brHas(u, 'rapid') ? 1.25 : 1);
-    const rngMulU = u => (roleKey(u) === 'wind' ? 1.15 : 1) * (brHas(u, 'reach') ? 1.2 : 1);
-    const drRoleU = u => (roleKey(u) === 'earth' ? 0.12 : 0) + (brHas(u, 'guard') ? 0.10 : 0);
+    const aspdMulU = u => (roleKey(u) === 'thunder' ? 1.15 : 1) * (brHas(u, 'rapid') ? 1.25 : 1) * (uzAt(u) === 'haste' ? 1.3 : 1) * (state.pk ? state.pk.aspd : 1);
+    const rngMulU = u => (roleKey(u) === 'wind' ? 1.15 : 1) * (brHas(u, 'reach') ? 1.2 : 1) * (uzAt(u) === 'scope' ? 1.2 : 1) * (state.pk ? state.pk.rng : 1);
+    const drRoleU = u => (roleKey(u) === 'earth' ? 0.12 : 0) + (brHas(u, 'guard') ? 0.10 : 0) + (state.pk ? state.pk.dr : 0);
     let SYNMOD = { atk: 1, aspd: 1, rng: 1, espd: 1, boss: 1, gem: 0, regen: 0, dr: 0 };
     let SYNCNT = {};
     function recalcSyn() {
@@ -2548,6 +2600,9 @@
         if (id !== arena.__lastGateMsg) { arena.__lastGateMsg = id; const gm = []; if (arena.branches && arena.branches.length) gm.push('🟣 갈림길: 몬스터가 지름길로 빠질 수 있어요'); if (arena.portals && arena.portals.length) gm.push('🌀 포털(보라→청록): 들어가면 순간이동'); if (gm.length) setTimeout(() => showToast(gm.join(' · ')), 1800); }
       }
       state.zones = pickTerrain(r);
+      state.uz = pickUnitZones(r);
+      if (state.uz.length) setTimeout(() => showToast('🧩 유닛 지대: ' + state.uz.map(z => UZ[z.type].ic + UZ[z.type].n).join(' · ') + ' — 유닛을 원 안으로 옮겨보세요!'), 2600);
+      if (r > 1 && r % 5 === 1) setTimeout(openPerkModal, 700);
       {
         const sw = state.zones.filter(z => z.type === 'swamp').length;
         const bo = state.zones.filter(z => z.type === 'boost').length;
@@ -4581,7 +4636,10 @@
       const simDt = dt * state.speedMult;
       state.time += simDt;
 
-      state.mp = Math.min(state.maxMp, state.mp + 1.8 * simDt);
+      state.mp = Math.min(state.maxMp, state.mp + 1.8 * (1 + (state.pk ? state.pk.mp : 0)) * simDt);
+      if (state.uz && state.uz.length && state.uz.some(z => z.type === 'heal')) {
+        for (const u of state.units) if (u.maxHp && u.hp < u.maxHp && uzAt(u) === 'heal') u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.04 * simDt);
+      }
       if (state.shakeTimer > 0) {
         state.shakeTimer -= dt;
         if (state.shakeTimer <= 0) state.shakeMag = 0;
@@ -4642,7 +4700,7 @@
         const p0 = en.br ? en.br.pts[en.bi] : wps[en.wpIdx];
         const p1 = en.br ? en.br.pts[en.bi + 1] : wps[(en.wpIdx + 1) % wps.length];
         const segLen = Math.max(1, Math.hypot(p1.x - p0.x, p1.y - p0.y));
-        let spd = en.speed * ACTMOD.espd * SYNMOD.espd * en.spdMul * (en.slowTimer > 0 ? 0.45 : 1.0) * (en.stagger > 0 ? 0.3 : 1.0) * zoneSpeedMul(en) * (en.freeze > 0 ? 0 : 1);
+        let spd = en.speed * ACTMOD.espd * SYNMOD.espd * en.spdMul * (en.slowTimer > 0 ? 0.45 : 1.0) * (en.stagger > 0 ? 0.3 : 1.0) * zoneSpeedMul(en) * (state.pk ? state.pk.espd : 1) * (en.freeze > 0 ? 0 : 1);
         if (AURA.length && !en.elite && AURA.some(a => Math.hypot(a.x - en.x, a.y - en.y) < 130)) spd *= 1.25;
         if (en._eng) spd *= 0.4;
         if (en.pushBack > 0.1) {            // 피격 시 뒤로 살짝 밀림
@@ -4968,7 +5026,24 @@
      * 8. REALISTIC ACTION RENDERER
      * ============================================================================
      */
+    function drawUnitZones() {
+      if (!state.uz || !state.uz.length) return;
+      const t = performance.now() / 1000;
+      for (const z of state.uz) {
+        const U = UZ[z.type];
+        ctx.save();
+        const g = ctx.createRadialGradient(z.x, z.y, 2, z.x, z.y, z.r);
+        g.addColorStop(0, `rgba(${U.rgb}, 0.10)`); g.addColorStop(1, `rgba(${U.rgb}, ${0.22 + 0.06 * Math.sin(t * 3)})`);
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = `rgba(${U.rgb}, 0.9)`; ctx.lineWidth = 1.8; ctx.setLineDash([6, 5]); ctx.lineDashOffset = -t * 14;
+        ctx.beginPath(); ctx.arc(z.x, z.y, z.r - 1, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+        ctx.font = '15px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.globalAlpha = 0.9;
+        ctx.fillText(U.ic, z.x, z.y - z.r + 11);
+        ctx.restore();
+      }
+    }
     function drawZones() {
+      drawUnitZones();
       const { w, h, lotteryShrine } = arena;
       // 지형 효과 표시: 구간 색칠 + 움직이는 화살표/물결
       if (state.zones && state.zones.length) {
@@ -6914,6 +6989,7 @@
       state.units = [];
       state.selectedUid = null;
       state.pity = 0;
+      state.pk = perkNew(); state.uz = [];
       initRecipeBook();
       state.draggingUid = null;
       state.enemies = [];
@@ -7236,6 +7312,40 @@
     document.getElementById('btnDraw').addEventListener('click', drawLotteryUnit);
     document.getElementById('heroBtn').addEventListener('click', openHeroWindow);
     renderHeroBadge();
+    // ---- 버전 표시 + 업데이트 안내 -------------------------------------------------
+    const APP_VER = 62;
+    (function () {
+      try {
+        const tag = document.createElement('div'); tag.textContent = 'v' + APP_VER;
+        tag.style.cssText = 'position:fixed;right:6px;bottom:4px;z-index:5;font-size:10px;color:#94a3b8;opacity:.7;pointer-events:none';
+        document.body.appendChild(tag);
+        const KEY = 'starreel_seen_ver';
+        if (+localStorage.getItem(KEY) >= APP_VER) return;
+        setTimeout(() => {
+          const ov = document.createElement('div');
+          ov.style.cssText = 'position:fixed;inset:0;z-index:200;background:rgba(2,6,23,.92);display:flex;align-items:center;justify-content:center;padding:12px';
+          ov.innerHTML = `<div style="width:100%;max-width:400px;max-height:88vh;overflow:auto;background:#0b1224;border:1px solid #fde047;border-radius:20px;padding:14px;color:#e2e8f0;font-size:12px;line-height:1.5">
+            <div style="text-align:center;font-size:16px;font-weight:900;color:#fde047">🎉 업데이트 v${APP_VER}</div>
+            <div style="text-align:center;color:#94a3b8;font-size:11px;margin:2px 0 8px">어디서 확인하는지 알려드려요</div>
+            <div><b>🧩 유닛 지대</b> — 매 라운드 필드에 🔥화력·⚡가속·🎯조준·💚회복 원이 2~3개 생겨요. 유닛을 원 안에 옮기면 강화!</div>
+            <div><b>🌟 웨이브 퍼크</b> — 6·11·16…라운드 시작 때 3택1 창. 이번 판 끝까지 전체 버프</div>
+            <div style="color:#94a3b8;font-size:11px">아래는 v61 내용</div>
+            <div><b>🧭 약점 속성</b> — 몬스터 머리 위 속성 아이콘. 약점 속성 유닛이 때리면 "약점!" 글자와 함께 1.5배 피해</div>
+            <div><b>👑 엘리트</b> — 6라운드부터 금색 고리·이름표가 붙은 큰 몬스터. 잡으면 💎·별가루·장비</div>
+            <div><b>🧬🩸💚🛡️⚔️ 특수 능력</b> — 5라운드부터 일부 몬스터 머리 위 아이콘 (분열·흡혈·힐러·방패·돌격)</div>
+            <div><b>⚡ 보스 2형태</b> — 보스 체력 50% 이하에서 포효 후 새 공격(불벼락·대군 소환·시선)</div>
+            <div><b>💥🧊🛡️💚 유닛 역할</b> — 유닛을 터치하면 아래 설명 줄에 역할이 표시돼요 (속성에 따라 자동)</div>
+            <div><b>🔥⚡ 콤보 시너지</b> — 서로 다른 두 속성을 2기씩 모으면 화면 위 규칙 바에 금색으로 표시</div>
+            <div><b>🌟 ★ 스킬 갈래</b> — 같은 유닛 합성으로 ★3·★6이 되면 선택 창이 떠요</div>
+            <div><b>🧪 융합 📖 대박 도감</b> — 🧪 버튼 → 아래쪽에 도감 진행도. 레시피 대박이 터지면 영구 보너스</div>
+            <div><b>🔨 장비 강화</b> — 유닛 터치 → 장비 버튼 → 각 장비 아래 ＋1/＋5/MAX</div>
+            <div><b>💪 능력치 일괄</b> — 로비 영웅 성장의 ＋10 / MAX / 균등 분배</div>
+            <div style="text-align:center;margin-top:10px"><button id="wnOk" style="padding:9px 26px;border-radius:12px;background:#fde047;color:#422006;font-weight:900;border:0">확인</button></div></div>`;
+          ov.querySelector('#wnOk').onclick = () => { try { localStorage.setItem(KEY, String(APP_VER)); } catch (e) {} ov.remove(); };
+          document.body.appendChild(ov);
+        }, 1200);
+      } catch (e) {}
+    })();
     {
       const vg = document.getElementById('viewGrid');
       const draw = () => {
